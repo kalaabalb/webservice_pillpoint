@@ -10,7 +10,8 @@ let historyRows = [];
 let editingStock = null;
 
 async function api(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {...options, headers: {...headers, ...options.headers}});
+  const requestHeaders = options.body instanceof FormData ? {Authorization: `Token ${token}`} : headers;
+  const response = await fetch(`${API_BASE}${path}`, {...options, headers: {...requestHeaders, ...options.headers}});
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
   if (!response.ok) {
@@ -77,6 +78,38 @@ function renderInventory() {
   document.getElementById('inventory-empty').classList.toggle('hidden', stockRows.length !== 0);
   if (filter && visibleRows.length === 0) showMessage('No medicines match that filter.');
   else document.getElementById('dashboard-message').className = 'state-card hidden';
+  renderChart();
+}
+
+function renderChart() {
+  const chart = document.getElementById('stock-chart');
+  chart.replaceChildren();
+  const rows = [...stockRows].sort((a, b) => b.quantity - a.quantity).slice(0, 6);
+  if (!rows.length) {chart.textContent = 'Add stock to see the quantity chart.'; return;}
+  const maximum = Math.max(...rows.map(row => row.quantity), 1);
+  for (const row of rows) {
+    const line = document.createElement('div'); line.className = 'chart-line';
+    const label = document.createElement('span'); label.className = 'chart-label'; label.textContent = `${row.medicine_name} ${row.medicine_strength}`;
+    const track = document.createElement('div'); track.className = 'chart-track';
+    const bar = document.createElement('span'); bar.className = 'chart-bar'; bar.style.width = `${Math.max(row.quantity / maximum * 100, row.quantity ? 4 : 0)}%`;
+    track.append(bar);
+    const value = document.createElement('strong'); value.className = 'chart-value'; value.textContent = row.quantity;
+    line.append(label, track, value); chart.append(line);
+  }
+}
+
+function showImportResults(result) {
+  const box = document.getElementById('import-feedback');
+  box.replaceChildren();
+  const summary = document.createElement('strong');
+  summary.textContent = `Import complete: ${result.created} created, ${result.updated} updated, ${result.errors.length} row error${result.errors.length === 1 ? '' : 's'}.`;
+  box.append(summary);
+  if (result.errors.length) {
+    const list = document.createElement('ul');
+    result.errors.forEach(error => {const item = document.createElement('li'); item.textContent = `Row ${error.line}: ${error.message}`; list.append(item);});
+    box.append(list);
+  }
+  box.classList.remove('hidden');
 }
 
 function renderHistory() {
@@ -157,6 +190,20 @@ async function loadDashboard() {
 document.getElementById('logout-button').addEventListener('click', () => {sessionStorage.removeItem('pillpointToken'); window.location.href = 'login.html';});
 document.getElementById('add-stock-button').addEventListener('click', () => openStockModal());
 document.getElementById('inventory-filter').addEventListener('input', renderInventory);
+document.getElementById('csv-import').addEventListener('change', async event => {
+  const file = event.currentTarget.files?.[0];
+  if (!file) return;
+  const feedback = document.getElementById('import-feedback');
+  feedback.textContent = 'Importing CSV…'; feedback.className = 'import-feedback';
+  const form = new FormData(); form.append('file', file);
+  try {
+    const result = await api('/stock/import/', {method: 'POST', body: form});
+    showImportResults(result);
+    await loadDashboard();
+  } catch (error) {
+    feedback.textContent = `CSV import failed. ${error.message}`; feedback.className = 'import-feedback error';
+  } finally {event.currentTarget.value = '';}
+});
 document.getElementById('close-modal').addEventListener('click', () => document.getElementById('stock-modal').classList.add('hidden'));
 document.getElementById('cancel-stock').addEventListener('click', () => document.getElementById('stock-modal').classList.add('hidden'));
 document.getElementById('stock-modal').addEventListener('click', event => {if (event.target.id === 'stock-modal') event.currentTarget.classList.add('hidden');});

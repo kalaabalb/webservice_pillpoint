@@ -25,6 +25,7 @@ For consistent examples, run `python manage.py seed_demo` first. The fictional l
 17. **Medicine suggestions** — `GET /api/search/suggestions/?q=paracetmol`. Expect **200** with a close `Paracetamol` suggestion.
 18. **Search filters** — try `GET /api/search/?medicine=para&city=Bahir%20Dar&min_price=20&max_price=25&open_now=true`. Expect only matching in-stock records in the selected price band whose pharmacy hours include the current local time.
 19. **Stock freshness and history** — update an owned stock row and inspect `GET /api/my-stock-history/`. Expect an `updated` history entry, the new quantity, and a refreshed `last_confirmed_at`. Set that timestamp to more than seven days old in Django admin or a local shell; public results should set `stock_is_stale` to `true`.
+20. **CSV import** — sign in as a pharmacy and upload a UTF-8 CSV with `medicine_name,strength,quantity,price`. Include one existing medicine row and one unknown medicine row. Expect valid rows to save, errors to identify source line numbers, and the dashboard chart and inventory to refresh.
 
 Adjust the IDs in request bodies and paths to match the records created in your database. For the complete CRUD path, also exercise PUT/PATCH and DELETE on medicine and stock.
 

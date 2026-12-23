@@ -1,4 +1,5 @@
 from datetime import time, timedelta
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.utils import timezone
@@ -111,6 +112,22 @@ class PillPointApiTests(APITestCase):
         self.assertEqual(private_history.status_code, status.HTTP_200_OK)
         self.client.force_authenticate(user=self.other_owner)
         self.assertEqual(self.client.get("/api/my-stock-history/").data, [])
+
+    def test_stock_csv_import_updates_valid_rows_and_reports_each_bad_row(self):
+        self.client.force_authenticate(user=self.owner)
+        upload = SimpleUploadedFile(
+            "stock.csv",
+            b"medicine_name,strength,quantity,price\nParacetamol,500 mg,33,22.00\nUnknown Drug,10 mg,3,1.00\nIbuprofen,400 mg,-1,20.00\n",
+            content_type="text/csv",
+        )
+        response = self.client.post("/api/stock/import/", {"file": upload}, format="multipart")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["created"], 0)
+        self.assertEqual(response.data["updated"], 1)
+        self.assertEqual([error["line"] for error in response.data["errors"]], [3, 4])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 33)
+        self.assertEqual(StockHistory.objects.filter(stock=self.stock, action=StockHistory.Action.IMPORTED).count(), 1)
 
     def test_search_autocomplete_fuzzy_typo_price_and_open_now_filters(self):
         suggestions = self.client.get("/api/search/suggestions/?q=para")

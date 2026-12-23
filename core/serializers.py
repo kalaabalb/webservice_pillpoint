@@ -110,3 +110,14 @@ class StockHistorySerializer(serializers.ModelSerializer):
     class Meta:
         model = StockHistory
         fields = ["id", "action", "action_label", "pharmacy_name", "medicine_name", "medicine_strength", "quantity_after", "price_after", "actor_username", "recorded_at"]
+
+
+class StockImportUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    pharmacy = serializers.IntegerField(required=False)
+
+
+class StockImportResultSerializer(serializers.Serializer):
+    created = serializers.IntegerField()
+    updated = serializers.IntegerField()
+    errors = serializers.ListField(child=serializers.DictField())

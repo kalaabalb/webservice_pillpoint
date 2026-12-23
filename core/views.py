@@ -1,4 +1,6 @@
 import math
+import csv
+import io
 from decimal import Decimal, InvalidOperation
 from difflib import get_close_matches
 import secrets
@@ -10,12 +12,13 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.views import APIView
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock, StockHistory
 from .reservation_services import OPEN_STATUSES, expire_due_reservations, reservation_expiry_time
-from .serializers import MedicineSerializer, PharmacyReservationSerializer, PharmacySerializer, PublicReservationSerializer, ReservationActionSerializer, ReservationCreateSerializer, StockHistorySerializer, StockSerializer
+from .serializers import MedicineSerializer, PharmacyReservationSerializer, PharmacySerializer, PublicReservationSerializer, ReservationActionSerializer, ReservationCreateSerializer, StockHistorySerializer, StockImportResultSerializer, StockImportUploadSerializer, StockSerializer
 from .stock_history import record_stock_change
 
 
@@ -329,3 +332,82 @@ class MyStockHistoryView(APIView):
         if not request.user.is_staff:
             rows = rows.filter(pharmacy=request.user.pharmacy)
         return Response(StockHistorySerializer(rows[:100], many=True).data)
+
+
+class StockCsvImportView(APIView):
+    permission_classes = [StockOwnerOrAdmin]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(request=StockImportUploadSerializer, responses={200: StockImportResultSerializer, 400: OpenApiResponse(description="A CSV file with the required columns is needed."), 413: OpenApiResponse(description="CSV file is larger than 1 MB.")})
+    def post(self, request):
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response({"file": ["Upload a CSV file in the file field."]}, status=status.HTTP_400_BAD_REQUEST)
+        if upload.size > 1024 * 1024:
+            return Response({"file": ["CSV files must be 1 MB or smaller."]}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        if request.user.is_staff:
+            try:
+                pharmacy = Pharmacy.objects.get(pk=request.data.get("pharmacy"))
+            except (Pharmacy.DoesNotExist, ValueError, TypeError):
+                return Response({"pharmacy": ["Staff users must choose a pharmacy ID."]}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            pharmacy = request.user.pharmacy
+        try:
+            text = upload.read().decode("utf-8-sig")
+            reader = csv.DictReader(io.StringIO(text))
+        except UnicodeDecodeError:
+            return Response({"file": ["Save the CSV as UTF-8 text."]}, status=status.HTTP_400_BAD_REQUEST)
+        required = {"medicine_name", "strength", "quantity", "price"}
+        columns = {name.strip().lower() for name in (reader.fieldnames or [])}
+        if not required.issubset(columns):
+            return Response({"file": ["Required CSV columns: medicine_name, strength, quantity, price."]}, status=status.HTTP_400_BAD_REQUEST)
+
+        created_count = 0
+        updated_count = 0
+        errors = []
+        for row in reader:
+            line = reader.line_num
+            if len(errors) + created_count + updated_count >= 500:
+                errors.append({"line": line, "message": "The import is limited to 500 rows."})
+                break
+            if None in row:
+                errors.append({"line": line, "message": "This row has more values than the CSV header."})
+                continue
+            normalized = {(key or "").strip().lower(): (value or "").strip() for key, value in row.items()}
+            if not any(normalized.values()):
+                continue
+            try:
+                medicine_name = normalized["medicine_name"]
+                strength = normalized["strength"]
+                quantity = int(normalized["quantity"])
+                price = Decimal(normalized["price"])
+                if quantity < 0 or not price.is_finite() or price <= 0 or price > Decimal("99999999.99") or price.quantize(Decimal("0.01")) != price:
+                    raise ValueError
+            except (KeyError, TypeError, ValueError, InvalidOperation):
+                errors.append({"line": line, "message": "Enter a medicine name, strength, whole quantity of 0 or more, and positive price."})
+                continue
+            medicine = Medicine.objects.filter(name__iexact=medicine_name, strength__iexact=strength).first()
+            if medicine is None:
+                errors.append({"line": line, "message": f"Medicine '{medicine_name} {strength}' was not found in the catalog."})
+                continue
+            try:
+                with transaction.atomic():
+                    stock = Stock.objects.select_for_update().filter(pharmacy=pharmacy, medicine=medicine).first()
+                    was_created = stock is None
+                    if stock is None:
+                        stock = Stock.objects.create(pharmacy=pharmacy, medicine=medicine, quantity=quantity, price=price, last_confirmed_at=timezone.now())
+                        action = StockHistory.Action.CREATED
+                    else:
+                        stock.quantity = quantity
+                        stock.price = price
+                        stock.last_confirmed_at = timezone.now()
+                        stock.save(update_fields=["quantity", "price", "last_confirmed_at", "updated_at"])
+                        action = StockHistory.Action.IMPORTED
+                    record_stock_change(stock, action, request.user)
+                if was_created:
+                    created_count += 1
+                else:
+                    updated_count += 1
+            except (IntegrityError, ValueError):
+                errors.append({"line": line, "message": "This row could not be saved. Check its values and try again."})
+        return Response({"created": created_count, "updated": updated_count, "errors": errors})
