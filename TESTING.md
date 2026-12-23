@@ -2,6 +2,8 @@
 
 Start Django with `python manage.py runserver`, then set Postman's base URL to `http://127.0.0.1:8000`. Use **Body → raw → JSON** for POST, PUT, and PATCH requests.
 
+For consistent examples, run `python manage.py seed_demo` first. The fictional local accounts are listed in the README.
+
 ## Suggested Postman requests
 
 1. **Create pharmacy** — `POST /api/pharmacies/` with `{"name":"PillPoint Pharmacy","city":"Addis Ababa","address":"Bole Road","phone":"0911000000"}`. Expect **201**.

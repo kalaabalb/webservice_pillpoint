@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from rest_framework import status
 from rest_framework.test import APITestCase
 from .models import Medicine, Pharmacy, Stock
@@ -94,3 +95,13 @@ class PillPointApiTests(APITestCase):
         self.assertGreater(response.data[1]["distance_km"], 0)
         invalid = self.client.get("/api/search/?medicine=para&sort=distance&latitude=100&longitude=39")
         self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_seed_demo_is_repeatable_and_creates_fictional_bahir_dar_records(self):
+        call_command("seed_demo", verbosity=0)
+        initial_count = Stock.objects.count()
+        call_command("seed_demo", verbosity=0)
+        self.assertEqual(Stock.objects.count(), initial_count)
+        self.assertEqual(Pharmacy.objects.filter(city="Bahir Dar").count(), 3)
+        self.assertEqual(Medicine.objects.filter(name="Paracetamol", strength="500 mg").count(), 1)
+        demo_user = get_user_model().objects.get(username="demo_blue_nile")
+        self.assertTrue(demo_user.check_password("BlueNileDemo26!"))

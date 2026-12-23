@@ -4,6 +4,25 @@
 
 The project uses Django, Django REST Framework, SQLite, django-cors-headers, and a plain HTML/CSS/JavaScript client. The code is kept direct and suitable for explaining in a class presentation.
 
+## Local demo data and accounts
+
+Create repeatable sample records with:
+
+```bat
+python manage.py seed_demo
+```
+
+This command creates **fictional** pharmacies in Bahir Dar, generic medicine examples, and sample stock. The sample street addresses and phone numbers are fictional too. It is only for local class demonstrations; do not treat the data as live pharmacy availability or use these passwords outside a local demo.
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Django admin | `demo_admin` | `PillPointAdmin26!` |
+| Blue Nile Community Pharmacy | `demo_blue_nile` | `BlueNileDemo26!` |
+| Lakeview Family Pharmacy | `demo_lakeview` | `LakeviewDemo26!` |
+| Tana Wellness Pharmacy | `demo_tana` | `TanaDemo26!` |
+
+Open `/admin/` for the admin site, or open `client/login.html` for the pharmacy portal. The pharmacy login can update only its own stock.
+
 ## Windows setup
 
 Open Command Prompt in the project folder (the folder containing `manage.py`):
