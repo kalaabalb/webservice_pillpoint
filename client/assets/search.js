@@ -279,3 +279,4 @@ document.getElementById('reservation-cancel').addEventListener('click', closeRes
 document.getElementById('reservation-done').addEventListener('click', closeReservation);
 document.getElementById('reservation-modal').addEventListener('click', event => {if (event.target.id === 'reservation-modal') closeReservation();});
 document.addEventListener('keydown', event => {if (event.key === 'Escape') closeReservation();});
+document.addEventListener('pillpoint-language-change', () => { if (lastSearch) runSearch(); });

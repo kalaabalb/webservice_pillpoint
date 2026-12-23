@@ -223,3 +223,4 @@ document.getElementById('stock-form').addEventListener('submit', async event => 
 });
 
 loadDashboard();
+document.addEventListener('pillpoint-language-change', () => { renderInventory(); renderReservations(); renderHistory(); });
