@@ -21,10 +21,11 @@ class StockSerializer(serializers.ModelSerializer):
     pharmacy_phone = serializers.CharField(source="pharmacy.phone", read_only=True)
     pharmacy_latitude = serializers.FloatField(source="pharmacy.latitude", read_only=True)
     pharmacy_longitude = serializers.FloatField(source="pharmacy.longitude", read_only=True)
+    distance_km = serializers.FloatField(read_only=True, required=False, allow_null=True)
     medicine_name = serializers.CharField(source="medicine.name", read_only=True)
     medicine_strength = serializers.CharField(source="medicine.strength", read_only=True)
 
     class Meta:
         model = Stock
-        fields = ["id", "pharmacy", "medicine", "quantity", "price", "updated_at", "pharmacy_name", "pharmacy_city", "pharmacy_address", "pharmacy_phone", "pharmacy_latitude", "pharmacy_longitude", "medicine_name", "medicine_strength"]
+        fields = ["id", "pharmacy", "medicine", "quantity", "price", "updated_at", "pharmacy_name", "pharmacy_city", "pharmacy_address", "pharmacy_phone", "pharmacy_latitude", "pharmacy_longitude", "medicine_name", "medicine_strength", "distance_km"]
         read_only_fields = ["pharmacy"]

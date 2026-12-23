@@ -15,6 +15,9 @@ For consistent examples, run `python manage.py seed_demo` first. The fictional l
 7. **Medicine search** — `GET /api/search/?medicine=para&city=Addis%20Ababa`. Expect **200** with matching available stock in ascending price order.
 8. **Missing search term** — `GET /api/search/`. Expect **400**.
 9. **Missing record** — `GET /api/medicines/999999/`. Expect **404**.
+10. **Distance search** — `GET /api/search/?medicine=para&sort=distance&latitude=11.600&longitude=37.374`. Expect **200**, closest matching stock first, with `distance_km` values.
+11. **Token login** — `POST /api/auth/token/` with `{"username":"demo_blue_nile","password":"BlueNileDemo26!"}`. Expect **200** and a token. Use `Authorization: Token <token>` for pharmacy stock writes.
+12. **API docs** — open `GET /api/docs/` for Swagger UI and `GET /api/schema/` for the OpenAPI schema.
 
 Adjust the IDs in request bodies and paths to match the records created in your database. For the complete CRUD path, also exercise PUT/PATCH and DELETE on medicine and stock.
 
@@ -28,3 +31,5 @@ Adjust the IDs in request bodies and paths to match the records created in your 
 - Missing detail record response showing **404**.
 - Delete response showing **204**.
 - Browser view of `client/index.html` with search results and the three management sections.
+- Swagger UI showing the generated endpoint list.
+- Pharmacy dashboard showing inventory totals and the low-stock warning.

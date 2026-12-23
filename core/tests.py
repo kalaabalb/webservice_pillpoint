@@ -105,3 +105,11 @@ class PillPointApiTests(APITestCase):
         self.assertEqual(Medicine.objects.filter(name="Paracetamol", strength="500 mg").count(), 1)
         demo_user = get_user_model().objects.get(username="demo_blue_nile")
         self.assertTrue(demo_user.check_password("BlueNileDemo26!"))
+
+    def test_openapi_schema_and_swagger_ui_are_public(self):
+        schema = self.client.get("/api/schema/")
+        self.assertEqual(schema.status_code, status.HTTP_200_OK)
+        self.assertIn("PillPoint API", schema.content.decode())
+        docs = self.client.get("/api/docs/")
+        self.assertEqual(docs.status_code, status.HTTP_200_OK)
+        self.assertContains(docs, 'id="swagger-ui"')

@@ -33,11 +33,19 @@ venv\Scripts\activate
 python -m pip install -r requirements.txt
 python manage.py makemigrations core
 python manage.py migrate
+python manage.py seed_demo
 python manage.py test core
 python manage.py runserver
 ```
 
-Open `client/index.html` in a browser while the server is running. The client calls `http://127.0.0.1:8000/api`.
+Leave the backend running. Open a second Command Prompt in the project folder and serve the client:
+
+```bat
+cd client
+py -m http.server 5500
+```
+
+Visit `http://127.0.0.1:5500/` for public search or `/login.html` for a pharmacy account. The client calls `http://127.0.0.1:8000/api`.
 
 ## API endpoints
 
@@ -52,8 +60,13 @@ All endpoints accept and return JSON. Django REST Framework also provides a brow
 | GET, POST | `/api/stock/` | List stock or create a stock record |
 | GET, PUT, PATCH, DELETE | `/api/stock/{id}/` | Read, replace, update, or delete a stock record |
 | GET | `/api/search/?medicine=paracetamol&city=Addis%20Ababa` | Find available matching stock, cheapest first; city is optional |
+| POST | `/api/auth/token/` | Exchange a pharmacy username/password for an authentication token |
+| GET | `/api/my-pharmacy/` | Read the signed-in pharmacy profile |
+| GET | `/api/schema/` | OpenAPI schema in JSON or YAML |
+| GET | `/api/docs/` | Swagger UI |
+| GET | `/api/redoc/` | ReDoc API reference |
 
-The search requires a non-empty `medicine` parameter (HTTP 400 otherwise) and only returns stock with quantity above zero. Successful reads/updates return 200, creates return 201, deletes return 204, invalid data returns 400, and missing detail records return 404.
+The search requires a non-empty `medicine` parameter (HTTP 400 otherwise) and only returns stock with quantity above zero. Distance sorting uses `sort=distance&latitude=...&longitude=...`. Successful reads/updates return 200, creates return 201, deletes return 204, invalid data returns 400, and missing detail records return 404. Public users can read and search; authenticated pharmacy accounts can manage their own stock. Staff users manage pharmacies and medicines.
 
 Example stock JSON input:
 

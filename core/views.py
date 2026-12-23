@@ -4,6 +4,7 @@ from django.db.models import F
 from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from .models import Medicine, Pharmacy, Stock
 from .serializers import MedicineSerializer, PharmacySerializer, StockSerializer
 
@@ -88,6 +89,7 @@ class StockOwnerOrAdmin(permissions.BasePermission):
         return request.user.is_staff or obj.pharmacy_id == request.user.pharmacy.id
 
 
+@extend_schema(responses={200: PharmacySerializer, 401: OpenApiResponse(description="A valid pharmacy token is required."), 404: OpenApiResponse(description="Account is not linked to a pharmacy.")})
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def my_pharmacy(request):
@@ -96,6 +98,16 @@ def my_pharmacy(request):
     return Response(PharmacySerializer(request.user.pharmacy).data)
 
 
+@extend_schema(
+    parameters=[
+        OpenApiParameter("medicine", str, OpenApiParameter.QUERY, required=True, description="Part of the medicine name."),
+        OpenApiParameter("city", str, OpenApiParameter.QUERY, required=False, description="Optional city filter."),
+        OpenApiParameter("sort", str, OpenApiParameter.QUERY, required=False, enum=["price", "-price", "distance"]),
+        OpenApiParameter("latitude", float, OpenApiParameter.QUERY, required=False),
+        OpenApiParameter("longitude", float, OpenApiParameter.QUERY, required=False),
+    ],
+    responses={200: StockSerializer(many=True), 400: OpenApiResponse(description="Medicine or valid location parameters are required.")},
+)
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
 def search_medicines(request):
