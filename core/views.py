@@ -1,4 +1,6 @@
 import math
+from decimal import Decimal, InvalidOperation
+from difflib import get_close_matches
 import secrets
 import string
 from django.db import IntegrityError, transaction
@@ -11,7 +13,7 @@ from rest_framework.views import APIView
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
-from .models import Medicine, Pharmacy, Reservation, Stock
+from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock
 from .reservation_services import OPEN_STATUSES, expire_due_reservations, reservation_expiry_time
 from .serializers import MedicineSerializer, PharmacyReservationSerializer, PharmacySerializer, PublicReservationSerializer, ReservationActionSerializer, ReservationCreateSerializer, StockSerializer
 
@@ -51,7 +53,7 @@ class MedicineViewSet(FriendlyModelViewSet):
 
 
 class StockViewSet(FriendlyModelViewSet):
-    queryset = Stock.objects.select_related("pharmacy", "medicine").all().order_by("id")
+    queryset = Stock.objects.select_related("pharmacy", "medicine").prefetch_related("pharmacy__opening_hours").all().order_by("id")
     serializer_class = StockSerializer
 
     def get_queryset(self):
@@ -115,6 +117,9 @@ def my_pharmacy(request):
     parameters=[
         OpenApiParameter("medicine", str, OpenApiParameter.QUERY, required=True, description="Part of the medicine name."),
         OpenApiParameter("city", str, OpenApiParameter.QUERY, required=False, description="Optional city filter."),
+        OpenApiParameter("min_price", float, OpenApiParameter.QUERY, required=False, description="Minimum price in ETB."),
+        OpenApiParameter("max_price", float, OpenApiParameter.QUERY, required=False, description="Maximum price in ETB."),
+        OpenApiParameter("open_now", bool, OpenApiParameter.QUERY, required=False, description="Only pharmacies open at the current local time."),
         OpenApiParameter("sort", str, OpenApiParameter.QUERY, required=False, enum=["price", "-price", "distance"]),
         OpenApiParameter("latitude", float, OpenApiParameter.QUERY, required=False),
         OpenApiParameter("longitude", float, OpenApiParameter.QUERY, required=False),
@@ -129,11 +134,32 @@ def search_medicines(request):
     city = request.query_params.get("city", "").strip()
     if not medicine:
         return Response({"medicine": ["This query parameter is required."]}, status=status.HTTP_400_BAD_REQUEST)
-    matches = Stock.objects.filter(quantity__gt=0, medicine__name__icontains=medicine)
+    medicine_rows = list(Medicine.objects.filter(name__icontains=medicine).order_by("name", "strength"))
+    if not medicine_rows:
+        names = list(Medicine.objects.order_by().values_list("name", flat=True).distinct())
+        close_names = get_close_matches(medicine, names, n=3, cutoff=0.55)
+        medicine_rows = list(Medicine.objects.filter(name__in=close_names).order_by("name", "strength"))
+    matches = Stock.objects.filter(quantity__gt=0, medicine__in=medicine_rows)
     if city:
         matches = matches.filter(pharmacy__city__icontains=city)
+    try:
+        minimum = Decimal(request.query_params["min_price"]) if request.query_params.get("min_price") else None
+        maximum = Decimal(request.query_params["max_price"]) if request.query_params.get("max_price") else None
+        if (minimum is not None and (not minimum.is_finite() or minimum < 0)) or (maximum is not None and (not maximum.is_finite() or maximum < 0)) or (minimum is not None and maximum is not None and minimum > maximum):
+            raise InvalidOperation
+    except (InvalidOperation, TypeError, ValueError):
+        return Response({"price": ["Use non-negative prices and keep the minimum at or below the maximum."]}, status=status.HTTP_400_BAD_REQUEST)
+    if minimum is not None:
+        matches = matches.filter(price__gte=minimum)
+    if maximum is not None:
+        matches = matches.filter(price__lte=maximum)
+    open_now = request.query_params.get("open_now", "").lower() in ("1", "true", "yes")
+    local = timezone.localtime()
+    if open_now:
+        open_pharmacies = OpeningHours.objects.filter(weekday=local.weekday(), is_closed=False, opens_at__lte=local.time().replace(tzinfo=None), closes_at__gt=local.time().replace(tzinfo=None)).values("pharmacy_id")
+        matches = matches.filter(pharmacy_id__in=open_pharmacies)
     direction = request.query_params.get("sort", "price")
-    matches = matches.select_related("pharmacy", "medicine")
+    matches = matches.select_related("pharmacy", "medicine").prefetch_related("pharmacy__opening_hours")
     if direction in ("distance", "near"):
         try:
             latitude = float(request.query_params["latitude"])
@@ -160,6 +186,29 @@ def search_medicines(request):
         return Response(results)
     ordering = "-price" if direction == "-price" else "price"
     return Response(StockSerializer(matches.order_by(ordering, "id"), many=True).data)
+
+
+@extend_schema(
+    parameters=[OpenApiParameter("q", str, OpenApiParameter.QUERY, required=True, description="At least two letters of a medicine name; close spellings are suggested.")],
+    responses={200: MedicineSerializer(many=True), 400: OpenApiResponse(description="Query must contain at least two characters.")},
+)
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def medicine_suggestions(request):
+    query = request.query_params.get("q", "").strip()
+    if len(query) < 2:
+        return Response({"q": ["Enter at least two characters."]}, status=status.HTTP_400_BAD_REQUEST)
+    matches = list(Medicine.objects.filter(name__istartswith=query).order_by("name", "strength")[:8])
+    if len(matches) < 8:
+        remaining = 8 - len(matches)
+        seen = {(row.name, row.strength) for row in matches}
+        includes = Medicine.objects.filter(name__icontains=query).order_by("name", "strength")
+        matches.extend(row for row in includes if (row.name, row.strength) not in seen and len(matches) < 8)
+    if not matches:
+        names = list(Medicine.objects.order_by().values_list("name", flat=True).distinct())
+        close_names = get_close_matches(query, names, n=5, cutoff=0.55)
+        matches = list(Medicine.objects.filter(name__in=close_names).order_by("name", "strength")[:8])
+    return Response(MedicineSerializer(matches, many=True).data)
 
 
 def new_pickup_code():

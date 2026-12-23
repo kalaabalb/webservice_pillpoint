@@ -17,6 +17,31 @@ class Pharmacy(models.Model):
         return f"{self.name} ({self.city})"
 
 
+class OpeningHours(models.Model):
+    WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"), (4, "Friday"), (5, "Saturday"), (6, "Sunday")]
+    pharmacy = models.ForeignKey(Pharmacy, on_delete=models.CASCADE, related_name="opening_hours")
+    weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS)
+    opens_at = models.TimeField(null=True, blank=True)
+    closes_at = models.TimeField(null=True, blank=True)
+    is_closed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["weekday"]
+        constraints = [models.UniqueConstraint(fields=["pharmacy", "weekday"], name="unique_pharmacy_opening_day")]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.is_closed:
+            self.opens_at = None
+            self.closes_at = None
+        elif self.opens_at is None or self.closes_at is None or self.opens_at >= self.closes_at:
+            raise ValidationError("Open hours need a start time before the closing time.")
+
+    def __str__(self):
+        day = self.get_weekday_display()
+        return f"{self.pharmacy.name}: {day} closed" if self.is_closed else f"{self.pharmacy.name}: {day} {self.opens_at:%H:%M}–{self.closes_at:%H:%M}"
+
+
 class Medicine(models.Model):
     name = models.CharField(max_length=150)
     strength = models.CharField(max_length=80)

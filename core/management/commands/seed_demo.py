@@ -1,8 +1,9 @@
 """Create repeatable, fictional Bahir Dar data for a local demonstration."""
 from decimal import Decimal
+from datetime import time
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
-from core.models import Medicine, Pharmacy, Stock
+from core.models import Medicine, OpeningHours, Pharmacy, Stock
 
 
 PHARMACIES = [
@@ -46,6 +47,12 @@ class Command(BaseCommand):
                 defaults={"address": record["address"], "phone": record["phone"], "latitude": record["latitude"], "longitude": record["longitude"], "owner": user},
             )
             pharmacy_records.append(pharmacy)
+            for weekday in range(7):
+                OpeningHours.objects.update_or_create(
+                    pharmacy=pharmacy,
+                    weekday=weekday,
+                    defaults={"opens_at": time(9, 0), "closes_at": time(20, 0) if weekday < 6 else time(18, 0), "is_closed": False},
+                )
 
         medicines = []
         for name, strength, description in MEDICINES:

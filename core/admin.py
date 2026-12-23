@@ -1,5 +1,11 @@
 from django.contrib import admin
-from .models import Medicine, Pharmacy, Reservation, Stock
+from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock
+
+
+class OpeningHoursInline(admin.TabularInline):
+    model = OpeningHours
+    extra = 0
+
 
 @admin.register(Pharmacy)
 class PharmacyAdmin(admin.ModelAdmin):
@@ -7,6 +13,7 @@ class PharmacyAdmin(admin.ModelAdmin):
     list_filter = ("city",)
     search_fields = ("name", "city", "address")
     autocomplete_fields = ("owner",)
+    inlines = [OpeningHoursInline]
 admin.site.register(Medicine)
 admin.site.register(Stock)
 

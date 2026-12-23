@@ -1,11 +1,22 @@
 from rest_framework import serializers
-from .models import Medicine, Pharmacy, Reservation, Stock
+from django.utils import timezone
+from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock
+
+
+class OpeningHoursSerializer(serializers.ModelSerializer):
+    weekday_name = serializers.CharField(source="get_weekday_display", read_only=True)
+
+    class Meta:
+        model = OpeningHours
+        fields = ["weekday", "weekday_name", "opens_at", "closes_at", "is_closed"]
 
 
 class PharmacySerializer(serializers.ModelSerializer):
+    opening_hours = OpeningHoursSerializer(many=True, read_only=True)
+
     class Meta:
         model = Pharmacy
-        fields = ["id", "name", "city", "address", "phone", "owner", "latitude", "longitude"]
+        fields = ["id", "name", "city", "address", "phone", "owner", "latitude", "longitude", "opening_hours"]
 
 
 class MedicineSerializer(serializers.ModelSerializer):
@@ -22,13 +33,35 @@ class StockSerializer(serializers.ModelSerializer):
     pharmacy_latitude = serializers.FloatField(source="pharmacy.latitude", read_only=True)
     pharmacy_longitude = serializers.FloatField(source="pharmacy.longitude", read_only=True)
     distance_km = serializers.FloatField(read_only=True, required=False, allow_null=True)
+    pharmacy_open_now = serializers.SerializerMethodField()
+    pharmacy_hours_today = serializers.SerializerMethodField()
     medicine_name = serializers.CharField(source="medicine.name", read_only=True)
     medicine_strength = serializers.CharField(source="medicine.strength", read_only=True)
 
     class Meta:
         model = Stock
-        fields = ["id", "pharmacy", "medicine", "quantity", "price", "updated_at", "pharmacy_name", "pharmacy_city", "pharmacy_address", "pharmacy_phone", "pharmacy_latitude", "pharmacy_longitude", "medicine_name", "medicine_strength", "distance_km"]
+        fields = ["id", "pharmacy", "medicine", "quantity", "price", "updated_at", "pharmacy_name", "pharmacy_city", "pharmacy_address", "pharmacy_phone", "pharmacy_latitude", "pharmacy_longitude", "pharmacy_open_now", "pharmacy_hours_today", "medicine_name", "medicine_strength", "distance_km"]
         read_only_fields = ["pharmacy"]
+
+    def get_pharmacy_open_now(self, obj) -> bool | None:
+        hours = self._hours_today(obj)
+        if hours is None:
+            return None
+        current_time = timezone.localtime().time().replace(tzinfo=None)
+        return not hours.is_closed and hours.opens_at <= current_time < hours.closes_at
+
+    def get_pharmacy_hours_today(self, obj) -> str:
+        hours = self._hours_today(obj)
+        if hours is None:
+            return "Hours not listed"
+        if hours.is_closed:
+            return "Closed today"
+        return f"{hours.opens_at:%H:%M}–{hours.closes_at:%H:%M}"
+
+    @staticmethod
+    def _hours_today(obj):
+        weekday = timezone.localtime().weekday()
+        return next((row for row in obj.pharmacy.opening_hours.all() if row.weekday == weekday), None)
 
 
 class ReservationCreateSerializer(serializers.Serializer):

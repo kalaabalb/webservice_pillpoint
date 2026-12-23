@@ -1,7 +1,7 @@
 from rest_framework.routers import DefaultRouter
 from django.urls import path, include
 from rest_framework.authtoken.views import obtain_auth_token
-from .views import MedicineViewSet, MyReservationStatusView, MyReservationsView, PharmacyViewSet, ReservationCreateView, ReservationLookupView, StockViewSet, my_pharmacy, search_medicines
+from .views import MedicineViewSet, MyReservationStatusView, MyReservationsView, PharmacyViewSet, ReservationCreateView, ReservationLookupView, StockViewSet, medicine_suggestions, my_pharmacy, search_medicines
 
 router = DefaultRouter()
 router.register("pharmacies", PharmacyViewSet)
@@ -10,6 +10,7 @@ router.register("stock", StockViewSet)
 
 urlpatterns = [
     path("search/", search_medicines, name="medicine-search"),
+    path("search/suggestions/", medicine_suggestions, name="medicine-suggestions"),
     path("auth/token/", obtain_auth_token, name="api-token-auth"),
     path("my-pharmacy/", my_pharmacy, name="my-pharmacy"),
     path("reservations/", ReservationCreateView.as_view(), name="reservation-create"),

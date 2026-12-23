@@ -1,10 +1,10 @@
-from datetime import timedelta
+from datetime import time, timedelta
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
-from .models import Medicine, Pharmacy, Reservation, Stock
+from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock
 
 
 class PillPointApiTests(APITestCase):
@@ -97,6 +97,31 @@ class PillPointApiTests(APITestCase):
         self.assertGreater(response.data[1]["distance_km"], 0)
         invalid = self.client.get("/api/search/?medicine=para&sort=distance&latitude=100&longitude=39")
         self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_search_autocomplete_fuzzy_typo_price_and_open_now_filters(self):
+        suggestions = self.client.get("/api/search/suggestions/?q=para")
+        self.assertEqual(suggestions.status_code, status.HTTP_200_OK)
+        self.assertEqual(suggestions.data[0]["name"], "Paracetamol")
+        typo_suggestions = self.client.get("/api/search/suggestions/?q=paracetmol")
+        self.assertEqual(typo_suggestions.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(row["name"] == "Paracetamol" for row in typo_suggestions.data))
+        typo_search = self.client.get("/api/search/?medicine=paracetmol")
+        self.assertEqual(typo_search.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(typo_search.data), 2)
+
+        filtered = self.client.get("/api/search/?medicine=para&min_price=26&max_price=31")
+        self.assertEqual([row["price"] for row in filtered.data], ["30.00"])
+        invalid_filter = self.client.get("/api/search/?medicine=para&min_price=40&max_price=20")
+        self.assertEqual(invalid_filter.status_code, status.HTTP_400_BAD_REQUEST)
+
+        today = timezone.localtime().weekday()
+        OpeningHours.objects.create(pharmacy=self.pharmacy, weekday=today, opens_at=time(0, 0), closes_at=time(23, 59, 59))
+        OpeningHours.objects.create(pharmacy=self.other_pharmacy, weekday=today, is_closed=True)
+        open_now = self.client.get("/api/search/?medicine=para&open_now=true")
+        self.assertEqual(open_now.status_code, status.HTTP_200_OK)
+        self.assertEqual([row["pharmacy"] for row in open_now.data], [self.pharmacy.id])
+        self.assertTrue(open_now.data[0]["pharmacy_open_now"])
+        self.assertEqual(open_now.data[0]["pharmacy_hours_today"], "00:00–23:59")
 
     def test_seed_demo_is_repeatable_and_creates_fictional_bahir_dar_records(self):
         call_command("seed_demo", verbosity=0)

@@ -9,6 +9,7 @@ let map = null;
 let mapMarkers = null;
 let locationNotice = '';
 let selectedStock = null;
+let suggestionTimer = null;
 
 async function api(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {headers: {'Content-Type': 'application/json'}, ...options});
@@ -69,7 +70,10 @@ function renderResults(rows) {
     const updated = document.createElement('span');
     updated.className = 'result-time';
     updated.textContent = relativeTime(row.updated_at);
-    meta.append(stock, updated);
+    const hours = document.createElement('span');
+    hours.className = `hours-pill${row.pharmacy_open_now === true ? ' open' : row.pharmacy_open_now === false ? ' closed' : ''}`;
+    hours.textContent = row.pharmacy_open_now === true ? 'OPEN NOW' : row.pharmacy_open_now === false ? 'CLOSED' : 'HOURS UNKNOWN';
+    meta.append(stock, hours, updated);
     card.append(name, price, location, meta);
     const call = document.createElement('a');
     call.className = 'call-button';
@@ -94,7 +98,11 @@ async function runSearch() {
   const originalLabel = submitButton.textContent;
   submitButton.disabled = true;
   submitButton.textContent = 'Searching…';
-  const params = new URLSearchParams(lastSearch);
+  const params = new URLSearchParams({medicine: lastSearch.medicine});
+  if (lastSearch.city) params.set('city', lastSearch.city);
+  if (lastSearch.min_price) params.set('min_price', lastSearch.min_price);
+  if (lastSearch.max_price) params.set('max_price', lastSearch.max_price);
+  if (lastSearch.open_now) params.set('open_now', 'true');
   const ordering = document.getElementById('sort-select').value;
   params.set('sort', ordering);
   if (ordering === 'distance' && userLocation) {
@@ -106,7 +114,8 @@ async function runSearch() {
   searchState.textContent = 'Looking for available stock…';
   searchState.className = 'state-card';
   document.getElementById('results-title').textContent = `Results for “${lastSearch.medicine}”`;
-  document.getElementById('results-summary').textContent = `${lastSearch.city ? `Showing pharmacies in ${lastSearch.city}` : 'Showing pharmacies across Ethiopia'}${ordering === 'distance' && userLocation ? ' · nearest first' : ''}`;
+  const filters = [lastSearch.city, lastSearch.min_price ? `from ${lastSearch.min_price} ETB` : '', lastSearch.max_price ? `up to ${lastSearch.max_price} ETB` : '', lastSearch.open_now ? 'open now' : ''].filter(Boolean);
+  document.getElementById('results-summary').textContent = `${filters.length ? `Filtered by ${filters.join(' · ')}` : 'Showing pharmacies across Ethiopia'}${ordering === 'distance' && userLocation ? ' · nearest first' : ''}`;
   try { renderResults(await api(`/search/?${params}`)); }
   catch (error) { searchState.textContent = `We couldn’t load medicine availability. Check your connection and try again. ${error.message}`; searchState.className = 'state-card error'; }
   finally {submitButton.disabled = false; submitButton.textContent = originalLabel;}
@@ -116,8 +125,30 @@ async function runSearch() {
 searchForm.addEventListener('submit', event => {
   event.preventDefault();
   const values = Object.fromEntries(new FormData(searchForm));
-  lastSearch = {medicine: values.medicine.trim(), city: values.city.trim()};
+  lastSearch = {medicine: values.medicine.trim(), city: values.city.trim(), min_price: values.min_price, max_price: values.max_price, open_now: searchForm.elements.open_now.checked};
   runSearch();
+});
+document.getElementById('medicine-query').addEventListener('input', event => {
+  clearTimeout(suggestionTimer);
+  const query = event.currentTarget.value.trim();
+  const target = document.getElementById('medicine-suggestions');
+  if (query.length < 2) {target.classList.add('hidden'); target.replaceChildren(); return;}
+  suggestionTimer = setTimeout(async () => {
+    try {
+      const rows = await api(`/search/suggestions/?q=${encodeURIComponent(query)}`);
+      target.replaceChildren();
+      if (!rows.length) {target.classList.add('hidden'); return;}
+      rows.forEach(row => {
+        const option = document.createElement('button'); option.type = 'button'; option.className = 'suggestion-option'; option.setAttribute('role', 'option');
+        const name = document.createElement('span'); name.textContent = row.name;
+        const strength = document.createElement('small'); strength.textContent = row.strength;
+        option.append(name, strength);
+        option.addEventListener('click', () => {document.getElementById('medicine-query').value = row.name; target.classList.add('hidden'); target.replaceChildren();});
+        target.append(option);
+      });
+      target.classList.remove('hidden');
+    } catch {target.classList.add('hidden');}
+  }, 220);
 });
 document.getElementById('sort-select').addEventListener('change', event => {
   if (event.target.value === 'distance' && !userLocation) requestLocation(false);
