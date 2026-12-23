@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PillPoint | Find medicine</title>
+  <style>
+    :root{font-family:Arial,sans-serif;color:#172326;background:#f3f7f6}body{max-width:1000px;margin:0 auto;padding:24px}h1{color:#087e72}section{background:white;padding:18px;margin:16px 0;border-radius:12px;box-shadow:0 2px 8px #1231}form,.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}input,select,button{padding:9px;border:1px solid #aab9b5;border-radius:6px}button{background:#087e72;color:white;cursor:pointer}button.delete{background:#a43232}.result{padding:8px 0;border-bottom:1px solid #ddd}.error{color:#a00000;white-space:pre-wrap}.hint{color:#536461}
+  </style>
+</head>
+<body>
+  <h1>PillPoint</h1><p class="hint">Find available medicines in Ethiopian pharmacies.</p>
+  <section><h2>Search medicines</h2><form id="search-form"><input name="medicine" placeholder="Medicine name" required><input name="city" placeholder="City (optional)"><button>Search</button></form><div id="search-results" aria-live="polite"></div></section>
+  <section><h2>Manage pharmacies</h2><form id="pharmacy-form"><input type="hidden" name="id"><input name="name" placeholder="Name" required><input name="city" placeholder="City" required><input name="address" placeholder="Address" required><input name="phone" placeholder="Phone" required><button>Save pharmacy</button><button type="button" data-reset="pharmacy-form">Clear</button></form><div id="pharmacy-error" class="error"></div><div id="pharmacies"></div></section>
+  <section><h2>Manage medicines</h2><form id="medicine-form"><input type="hidden" name="id"><input name="name" placeholder="Name" required><input name="strength" placeholder="Strength" required><input name="description" placeholder="Description (optional)"><button>Save medicine</button><button type="button" data-reset="medicine-form">Clear</button></form><div id="medicine-error" class="error"></div><div id="medicines"></div></section>
+  <section><h2>Manage stock</h2><form id="stock-form"><input type="hidden" name="id"><select name="pharmacy" required><option value="">Choose pharmacy</option></select><select name="medicine" required><option value="">Choose medicine</option></select><input name="quantity" type="number" min="0" placeholder="Quantity" required><input name="price" type="number" min="0.01" step="0.01" placeholder="Price (ETB)" required><button>Save stock</button><button type="button" data-reset="stock-form">Clear</button></form><div id="stock-error" class="error"></div><div id="stock"></div></section>
+  <script>
+    const API = 'http://127.0.0.1:8000/api';
+    function formData(form){return Object.fromEntries(new FormData(form).entries())}
+    async function request(path, options={}) { const response=await fetch(API+path,{headers:{'Content-Type':'application/json'},...options}); const text=await response.text(); let data=null; try{data=text?JSON.parse(text):null}catch{} if(!response.ok){throw new Error(data?JSON.stringify(data,null,2):`Request failed (${response.status})`)} return data; }
+    async function loadAll(){
+      const [pharmacies,medicines,stock]=await Promise.all([request('/pharmacies/'),request('/medicines/'),request('/stock/')]);
+      for(const [id,rows,type] of [['pharmacies',pharmacies,'pharmacy'],['medicines',medicines,'medicine'],['stock',stock,'stock']]){
+        const target=document.getElementById(id);target.replaceChildren();
+        rows.forEach(row=>{const item=document.createElement('div');item.className='result';const summary=type==='pharmacy'?`${row.name} — ${row.city}, ${row.address} · ${row.phone}`:type==='medicine'?`${row.name} ${row.strength} — ${row.description||'No description'}`:`${row.medicine_name} ${row.medicine_strength} at ${row.pharmacy_name}, ${row.pharmacy_city} — ${row.quantity} available, ETB ${row.price}`;item.append(document.createTextNode(summary+' '));const edit=document.createElement('button');edit.textContent='Edit';edit.type='button';edit.onclick=()=>{const form=document.getElementById(`${type}-form`);for(const [key,value] of Object.entries(row))if(form.elements[key])form.elements[key].value=value};const del=document.createElement('button');del.textContent='Delete';del.type='button';del.className='delete';del.onclick=async()=>{try{await request(`/${id}/${row.id}/`,{method:'DELETE'});await loadAll()}catch(e){document.getElementById(`${type}-error`).textContent=e.message}};item.append(edit,del);target.append(item)});
+      }
+      for(const [field,rows,label] of [['pharmacy',pharmacies,'pharmacy'],['medicine',medicines,'medicine']]){const select=document.querySelector(`#stock-form [name=${field}]`);select.replaceChildren(new Option(`Choose ${label}`,''));rows.forEach(row=>select.add(new Option(field==='pharmacy'?`${row.name} (${row.city})`:`${row.name} ${row.strength}`,row.id)))}
+    }
+    for(const type of ['pharmacy','medicine','stock'])document.getElementById(`${type}-form`).addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,data=formData(form),id=data.id;delete data.id;const error=document.getElementById(`${type}-error`);error.textContent='';try{await request(`/${type==='pharmacy'?'pharmacies':type==='medicine'?'medicines':'stock'}/${id?id+'/':''}`,{method:id?'PUT':'POST',body:JSON.stringify(data)});form.reset();form.elements.id.value='';await loadAll()}catch(e){error.textContent=e.message}});
+    document.querySelectorAll('[data-reset]').forEach(button=>button.onclick=()=>{const form=document.getElementById(button.dataset.reset);form.reset();form.elements.id.value=''});
+    document.getElementById('search-form').addEventListener('submit',async event=>{event.preventDefault();const data=formData(event.currentTarget),params=new URLSearchParams(data),target=document.getElementById('search-results');target.textContent='Searching…';target.className='';try{const rows=await request(`/search/?${params}`);target.replaceChildren();if(!rows.length){target.textContent='No in-stock matches found.';return}rows.forEach(row=>{const item=document.createElement('div');item.className='result';item.textContent=`${row.medicine_name} ${row.medicine_strength} — ${row.pharmacy_name}, ${row.pharmacy_city}; ${row.quantity} available · ETB ${row.price}`;target.append(item)})}catch(e){target.textContent=e.message;target.className='error'}});
+    loadAll().catch(error=>{document.getElementById('search-results').textContent=`Could not connect to API: ${error.message}`});
+  </script>
+</body>
+</html>

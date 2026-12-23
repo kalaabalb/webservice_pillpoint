@@ -1,0 +1,28 @@
+# Postman checks and report screenshots
+
+Start Django with `python manage.py runserver`, then set Postman's base URL to `http://127.0.0.1:8000`. Use **Body → raw → JSON** for POST, PUT, and PATCH requests.
+
+## Suggested Postman requests
+
+1. **Create pharmacy** — `POST /api/pharmacies/` with `{"name":"PillPoint Pharmacy","city":"Addis Ababa","address":"Bole Road","phone":"0911000000"}`. Expect **201**.
+2. **List/read/update/delete pharmacy** — `GET /api/pharmacies/`, `GET /api/pharmacies/1/`, `PATCH /api/pharmacies/1/` with `{"city":"Adama"}`, then `DELETE /api/pharmacies/1/`. Expect **200**, **200**, **200**, and **204**. Use an ID returned by your create request.
+3. **Create medicine** — `POST /api/medicines/` with `{"name":"Paracetamol","strength":"500 mg","description":"Pain relief"}`. Expect **201**.
+4. **Duplicate medicine validation** — submit the same name and strength again. Expect **400**.
+5. **Create stock** — `POST /api/stock/` with pharmacy and medicine IDs returned above and `{"pharmacy":1,"medicine":1,"quantity":20,"price":"35.00"}`. Expect **201**.
+6. **Invalid stock validation** — post quantity `-1` or price `0`. Expect **400**.
+7. **Medicine search** — `GET /api/search/?medicine=para&city=Addis%20Ababa`. Expect **200** with matching available stock in ascending price order.
+8. **Missing search term** — `GET /api/search/`. Expect **400**.
+9. **Missing record** — `GET /api/medicines/999999/`. Expect **404**.
+
+Adjust the IDs in request bodies and paths to match the records created in your database. For the complete CRUD path, also exercise PUT/PATCH and DELETE on medicine and stock.
+
+## Screenshots for the report
+
+- Successful pharmacy, medicine, and stock creation responses showing **201** and JSON.
+- List responses showing the created records and stock's related pharmacy/medicine fields.
+- Search response showing results ordered by price and a city filter.
+- Missing medicine search parameter response showing **400**.
+- Duplicate medicine and invalid stock responses showing validation details and **400**.
+- Missing detail record response showing **404**.
+- Delete response showing **204**.
+- Browser view of `client/index.html` with search results and the three management sections.
