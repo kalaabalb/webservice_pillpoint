@@ -1,7 +1,7 @@
 from django.db import IntegrityError, transaction
 from django.db.models import F
-from rest_framework import serializers, status, viewsets
-from rest_framework.decorators import api_view
+from rest_framework import permissions, serializers, status, viewsets
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from .models import Medicine, Pharmacy, Stock
 from .serializers import MedicineSerializer, PharmacySerializer, StockSerializer
@@ -24,22 +24,79 @@ class FriendlyModelViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError({"non_field_errors": ["This update conflicts with an existing record."]}) from error
 
 
+class IsAdminOrReadOnly(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.method in permissions.SAFE_METHODS or bool(request.user and request.user.is_staff)
+
+
 class PharmacyViewSet(FriendlyModelViewSet):
     queryset = Pharmacy.objects.all().order_by("id")
     serializer_class = PharmacySerializer
+    permission_classes = [IsAdminOrReadOnly]
 
 
 class MedicineViewSet(FriendlyModelViewSet):
     queryset = Medicine.objects.all().order_by("id")
     serializer_class = MedicineSerializer
+    permission_classes = [IsAdminOrReadOnly]
 
 
 class StockViewSet(FriendlyModelViewSet):
     queryset = Stock.objects.select_related("pharmacy", "medicine").all().order_by("id")
     serializer_class = StockSerializer
 
+    def get_queryset(self):
+        rows = super().get_queryset()
+        user = self.request.user
+        if self.action == "list" and user.is_authenticated and not user.is_staff and hasattr(user, "pharmacy"):
+            return rows.filter(pharmacy=user.pharmacy)
+        return rows
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [permissions.AllowAny()]
+        return [StockOwnerOrAdmin()]
+
+    def perform_create(self, serializer):
+        if self.request.user.is_staff:
+            pharmacy_id = self.request.data.get("pharmacy")
+            if not pharmacy_id:
+                raise serializers.ValidationError({"pharmacy": ["An admin must provide a pharmacy ID."]})
+            try:
+                pharmacy = Pharmacy.objects.get(pk=pharmacy_id)
+            except (Pharmacy.DoesNotExist, ValueError, TypeError) as error:
+                raise serializers.ValidationError({"pharmacy": ["Choose an existing pharmacy."]}) from error
+        else:
+            pharmacy = self.request.user.pharmacy
+        try:
+            with transaction.atomic():
+                serializer.save(pharmacy=pharmacy)
+        except IntegrityError as error:
+            raise serializers.ValidationError({"non_field_errors": ["This pharmacy already has a stock record for that medicine."]}) from error
+
+
+class StockOwnerOrAdmin(permissions.BasePermission):
+    message = "You can only manage stock belonging to your pharmacy."
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        return request.user.is_staff or hasattr(request.user, "pharmacy")
+
+    def has_object_permission(self, request, view, obj):
+        return request.user.is_staff or obj.pharmacy_id == request.user.pharmacy.id
+
 
 @api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def my_pharmacy(request):
+    if not hasattr(request.user, "pharmacy"):
+        return Response({"detail": "This account is not linked to a pharmacy."}, status=status.HTTP_404_NOT_FOUND)
+    return Response(PharmacySerializer(request.user.pharmacy).data)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
 def search_medicines(request):
     medicine = request.query_params.get("medicine", "").strip()
     city = request.query_params.get("city", "").strip()

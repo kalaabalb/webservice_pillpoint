@@ -5,7 +5,7 @@ from .models import Medicine, Pharmacy, Stock
 class PharmacySerializer(serializers.ModelSerializer):
     class Meta:
         model = Pharmacy
-        fields = "__all__"
+        fields = ["id", "name", "city", "address", "phone", "owner"]
 
 
 class MedicineSerializer(serializers.ModelSerializer):
@@ -25,3 +25,4 @@ class StockSerializer(serializers.ModelSerializer):
     class Meta:
         model = Stock
         fields = ["id", "pharmacy", "medicine", "quantity", "price", "updated_at", "pharmacy_name", "pharmacy_city", "pharmacy_address", "pharmacy_phone", "medicine_name", "medicine_strength"]
+        read_only_fields = ["pharmacy"]
