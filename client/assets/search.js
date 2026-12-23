@@ -83,6 +83,10 @@ function renderResults(rows) {
 
 async function runSearch() {
   if (!lastSearch) return;
+  const submitButton = searchForm.querySelector('button[type="submit"]');
+  const originalLabel = submitButton.textContent;
+  submitButton.disabled = true;
+  submitButton.textContent = 'Searching…';
   const params = new URLSearchParams(lastSearch);
   const ordering = document.getElementById('sort-select').value;
   params.set('sort', ordering);
@@ -98,6 +102,7 @@ async function runSearch() {
   document.getElementById('results-summary').textContent = `${lastSearch.city ? `Showing pharmacies in ${lastSearch.city}` : 'Showing pharmacies across Ethiopia'}${ordering === 'distance' && userLocation ? ' · nearest first' : ''}`;
   try { renderResults(await api(`/search/?${params}`)); }
   catch (error) { searchState.textContent = `We couldn’t load medicine availability. Check your connection and try again. ${error.message}`; searchState.className = 'state-card error'; }
+  finally {submitButton.disabled = false; submitButton.textContent = originalLabel;}
   resultsSection.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 

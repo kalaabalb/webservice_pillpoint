@@ -44,7 +44,21 @@ function renderInventory() {
     const updated = document.createElement('td'); updated.textContent = new Date(row.updated_at).toLocaleString();
     const action = document.createElement('td');
     const button = document.createElement('button'); button.className = 'table-action'; button.textContent = 'Update';
-    button.addEventListener('click', () => openStockModal(row)); action.append(button);
+    button.addEventListener('click', () => openStockModal(row));
+    const remove = document.createElement('button'); remove.className = 'table-action table-delete'; remove.textContent = 'Remove';
+    remove.addEventListener('click', () => {
+      action.replaceChildren();
+      const prompt = document.createElement('span'); prompt.className = 'remove-prompt'; prompt.textContent = 'Remove this listing? ';
+      const cancel = document.createElement('button'); cancel.className = 'table-action'; cancel.textContent = 'Keep'; cancel.addEventListener('click', () => {action.replaceChildren(button, remove);});
+      const confirm = document.createElement('button'); confirm.className = 'table-action table-delete'; confirm.textContent = 'Remove';
+      confirm.addEventListener('click', async () => {
+        confirm.disabled = true; confirm.textContent = 'Removing…';
+        try {await api(`/stock/${row.id}/`, {method: 'DELETE'}); await loadDashboard();}
+        catch (error) {showMessage(`Could not remove this stock record. ${error.message}`, true); action.replaceChildren(button, remove);}
+      });
+      action.append(prompt, cancel, confirm);
+    });
+    action.append(button, remove);
     tr.append(medicine, quantity, price, updated, action); body.append(tr);
   }
   const activeRows = stockRows.filter(row => row.quantity > 0);
@@ -89,6 +103,7 @@ document.getElementById('inventory-filter').addEventListener('input', renderInve
 document.getElementById('close-modal').addEventListener('click', () => document.getElementById('stock-modal').classList.add('hidden'));
 document.getElementById('cancel-stock').addEventListener('click', () => document.getElementById('stock-modal').classList.add('hidden'));
 document.getElementById('stock-modal').addEventListener('click', event => {if (event.target.id === 'stock-modal') event.currentTarget.classList.add('hidden');});
+document.addEventListener('keydown', event => {if (event.key === 'Escape') document.getElementById('stock-modal').classList.add('hidden');});
 document.getElementById('stock-form').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
