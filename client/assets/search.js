@@ -1,4 +1,4 @@
-const API_BASE = 'http://127.0.0.1:8000/api';
+const API_BASE = 'http://127.0.0.1:8000/api/v1';
 const searchForm = document.getElementById('search-form');
 const resultsSection = document.getElementById('results-section');
 const resultsList = document.getElementById('results-list');

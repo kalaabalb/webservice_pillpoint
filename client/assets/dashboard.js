@@ -1,4 +1,4 @@
-const API_BASE = 'http://127.0.0.1:8000/api';
+const API_BASE = 'http://127.0.0.1:8000/api/v1';
 const token = sessionStorage.getItem('pillpointToken');
 if (!token) window.location.replace('login.html');
 const headers = {'Content-Type': 'application/json', Authorization: `Token ${token}`};
