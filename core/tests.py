@@ -1,10 +1,14 @@
 from datetime import time, timedelta
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from django.db import close_old_connections, connection
+from django.test import TransactionTestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock, StockHistory
 
 
@@ -172,13 +176,13 @@ class PillPointApiTests(APITestCase):
         self.assertEqual(docs.status_code, status.HTTP_200_OK)
         self.assertContains(docs, 'id="swagger-ui"')
 
-    def create_reservation(self, stock=None, quantity=2):
+    def create_reservation(self, stock=None, quantity=2, phone="+251900000001"):
         stock = stock or self.stock
         return self.client.post("/api/reservations/", {
             "stock": stock.id,
             "quantity": quantity,
             "patient_name": "Demo Patient",
-            "patient_phone": "+251900000001",
+            "patient_phone": phone,
         }, format="json")
 
     def test_patient_reservation_returns_private_pickup_details_without_contact_fields(self):
@@ -198,7 +202,7 @@ class PillPointApiTests(APITestCase):
     def test_reservation_cannot_oversell_and_stock_with_reservations_cannot_be_deleted(self):
         response = self.create_reservation(quantity=8)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        response = self.create_reservation(quantity=5)
+        response = self.create_reservation(quantity=5, phone="+251900000002")
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, 4)
@@ -207,6 +211,29 @@ class PillPointApiTests(APITestCase):
         self.client.force_authenticate(user=self.owner)
         delete_response = self.client.delete(f"/api/stock/{self.stock.id}/")
         self.assertEqual(delete_response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_repeated_reservations_by_one_phone_have_an_active_quantity_limit(self):
+        first = self.create_reservation(quantity=8)
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        second = self.create_reservation(quantity=3)
+        self.assertEqual(second.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertIn("at most 10 packs", second.data["detail"])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 4)
+
+    def test_pharmacy_and_medicine_delete_with_reservations_return_clear_400(self):
+        created = self.create_reservation(quantity=1)
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.client.force_authenticate(user=self.admin)
+        pharmacy_delete = self.client.delete(f"/api/pharmacies/{self.pharmacy.id}/")
+        medicine_delete = self.client.delete(f"/api/medicines/{self.medicine.id}/")
+        stock_delete = self.client.delete(f"/api/stock/{self.stock.id}/")
+        for response in (pharmacy_delete, medicine_delete, stock_delete):
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("reservation", response.data["detail"].lower())
+        self.assertTrue(Pharmacy.objects.filter(pk=self.pharmacy.pk).exists())
+        self.assertTrue(Medicine.objects.filter(pk=self.medicine.pk).exists())
+        self.assertTrue(Stock.objects.filter(pk=self.stock.pk).exists())
 
     def test_only_owner_sees_patient_details_and_can_update_reservation_status(self):
         created = self.create_reservation(quantity=3)
@@ -258,3 +285,35 @@ class PillPointApiTests(APITestCase):
         self.assertEqual(expired_response.data["status"], "expired")
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, 12)
+
+class SQLiteConcurrentReservationTests(TransactionTestCase):
+    reset_sequences = True
+
+    def setUp(self):
+        self.pharmacy = Pharmacy.objects.create(name="Race Test Pharmacy", city="Adama", address="Test Road", phone="0900000000")
+        self.medicine = Medicine.objects.create(name="Race Test Medicine", strength="1 pack")
+        self.stock = Stock.objects.create(pharmacy=self.pharmacy, medicine=self.medicine, quantity=5, price="10.00")
+
+    def test_simultaneous_reservations_cannot_oversell_sqlite(self):
+        self.assertEqual(connection.vendor, "sqlite")
+        barrier = Barrier(2)
+
+        def reserve(patient_name):
+            close_old_connections()
+            client = APIClient()
+            barrier.wait(timeout=5)
+            response = client.post("/api/v1/reservations/", {
+                "stock": self.stock.pk,
+                "quantity": 4,
+                "patient_name": patient_name,
+                "patient_phone": f"09000000{len(patient_name):02d}",
+            }, format="json")
+            close_old_connections()
+            return response.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses = list(pool.map(reserve, ["Patient One", "Patient Two"]))
+        self.stock.refresh_from_db()
+        self.assertCountEqual(statuses, [status.HTTP_201_CREATED, status.HTTP_409_CONFLICT])
+        self.assertEqual(self.stock.quantity, 1)
+        self.assertEqual(Reservation.objects.filter(stock=self.stock).count(), 1)

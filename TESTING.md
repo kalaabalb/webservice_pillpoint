@@ -3,7 +3,7 @@
 ## Automated checks actually run
 
 - `.venv/bin/python manage.py check` — passed.
-- `.venv/bin/python manage.py test core` — 17 passed.
+- `.venv/bin/python manage.py test core` — 20 passed (including SQLite race, repeated phone-limit and protected-delete regressions).
 - `.venv/bin/python manage.py spectacular --validate --file /tmp/pillpoint-v1.yaml` — passed without schema validation errors.
 - `node --check` on `client/assets/i18n.js`, `search.js`, `dashboard.js`, and `login.js` — passed.
 - `git diff --check` — passed.
@@ -33,4 +33,16 @@ Demo credentials are in the root README. Only use fictional demo data.
 
 ## Screenshots for report
 
-Capture real screenshots after starting the services: (1) desktop public search, (2) desktop results with map and filters, (3) mobile public search, (4) reservation pickup code, (5) pharmacy dashboard and low-stock/old-confirmation cards, (6) pickup queue with fictional contact details, (7) CSV row-level error feedback and history, and (8) Swagger UI. Use the instructions in `docs/screenshots/README.md`; no screenshots are currently supplied.
+Captured screenshots: public landing desktop/mobile, login desktop, populated Bahir Dar search results with map tiles, generated pickup code, pharmacy dashboard, and CSV row-level error feedback. They are in `docs/screenshots/` and embedded in the report draft. Pickup queue and Swagger screenshots were not captured.
+
+## Reservation safety regressions
+
+The core suite now includes a `TransactionTestCase` that issues two reservation POSTs concurrently through separate connections against SQLite. With five units available and two four-unit requests, it requires exactly one `201`, one `409`, one saved reservation, and one unit left. This test passed five consecutive isolated runs and passed in the full suite. The view retries transient SQLite `database is locked`/`table is locked` errors around expiry processing, serializer lookup and the stock update transaction; this converts the observed shared-cache lock error into a retry, then the conditional stock update decides the winner.
+
+A repeated-request test reserves eight active packs for the same submitted phone and verifies a further three-pack request returns `429` without changing stock. A deletion test creates a reservation, then tries deleting its stock, pharmacy and medicine; each returns `400` with a reservation-related explanation, and the records remain.
+
+The phone cap is a simple identifier-based guard. The app does not verify phone ownership, so it is not identity proof.
+
+## Captured demo screenshots
+
+The four requested screenshots are included in `docs/screenshots/` and embedded in `docs/report-draft.md`: search results with loaded map tiles, a generated pickup code, the seeded pharmacy dashboard and the real dashboard CSV row-error response.

@@ -77,7 +77,7 @@ All endpoints accept and return JSON. Django REST Framework also provides a brow
 
 The search requires a non-empty `medicine` parameter (HTTP 400 otherwise) and only returns stock with quantity above zero. It supports `city`, `min_price`, `max_price`, and `open_now=true`; near-matches such as a small spelling mistake use the closest medicine name. Distance sorting uses `sort=distance&latitude=...&longitude=...`. Pharmacy opening hours are managed in Django admin. Public users can read and search; authenticated pharmacy accounts can manage their own stock. Staff users manage pharmacies, medicines, and opening hours.
 
-Patients can reserve up to 25 packs from one stock record. The quantity is deducted in the same database transaction that creates the reservation, so later requests cannot reserve the same units. Pickup requests expire after two hours by default; the next search or reservation request marks expired pending/confirmed requests as expired and returns the reserved quantity to stock. Pharmacy status changes are `pending → confirmed → completed` or `pending → rejected`. Reservation history protects its stock record from deletion; set the quantity to zero instead. Only the owning pharmacy account (or a staff admin) can see patient name and phone.
+A phone number can have at most 10 active packs reserved across the service at once (configurable with `MAX_ACTIVE_RESERVATION_QUANTITY_PER_PHONE`). The request serializer accepts 1–25 packs, while the active-pack cap means a request above the remaining phone allowance is rejected with HTTP 429. This is a simple phone-based limit, not verified identity. The quantity is deducted in the same database transaction that creates the reservation, so later requests cannot reserve the same units. Pickup requests expire after two hours by default; the next search or reservation request marks expired pending/confirmed requests as expired and returns the reserved quantity to stock. Pharmacy status changes are `pending → confirmed → completed` or `pending → rejected`. Reservation history protects its stock record from deletion; set the quantity to zero instead. Only the owning pharmacy account (or a staff admin) can see patient name and phone.
 
 Each stock record has a separate last-confirmed timestamp. Reservations and reservation releases appear in stock history but do not make an old pharmacy confirmation look fresh. Search cards and the pharmacy dashboard warn when stock was last confirmed more than seven days ago. The pharmacy history view includes up to 100 recent changes and is private to that pharmacy.
 
@@ -91,9 +91,14 @@ Example stock JSON input:
 
 ## Database design
 
-- **Pharmacy** stores name, city, address, and phone.
-- **Medicine** stores name, strength, and an optional description. The name-strength pair is unique.
-- **Stock** links one pharmacy to one medicine and stores quantity, positive price, and the last update time. Each pharmacy-medicine pair is unique; deleting either parent deletes its stock rows.
+- **Pharmacy** stores name, city, address, phone, optional coordinates and an optional one-to-one owner link.
+- **Medicine** stores name, strength and an optional description. The name-strength pair is unique.
+- **Stock** links one pharmacy and medicine, with a unique pair, non-negative quantity, positive price, update time and last-confirmed time. Parent deletion cascades to stock unless a reservation protects that stock.
+- **OpeningHours** stores one row per pharmacy and weekday, with a closed flag or opening/closing times.
+- **Reservation** protects its stock row from deletion and stores pickup code, patient contact, quantity, status and expiry.
+- **StockHistory** keeps action and value snapshots. Its links to stock, pharmacy, medicine and actor may become null on deletion; the saved text snapshots remain.
+
+See `docs/diagrams/database.md` for the full fields and deletion rules.
 
 The SQLite database is `db.sqlite3`, created locally by migrations and excluded from Git.
 
@@ -102,3 +107,27 @@ The SQLite database is `db.sqlite3`, created locally by migrations and excluded 
 Copy `.env.example` to `.env` and set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, CORS settings and throttle rates as needed. Django does not automatically read `.env`; export those variables in your shell or configure your environment to load the file. The Dockerfile builds an image and runs migrations, then starts Django’s development server for classroom use. Use a production server and HTTPS before public deployment. GitHub Actions is configured to run system checks and the core tests; this workflow was not run remotely as part of this report.
 
 Architecture, database and use-case diagrams, demo script and report draft are in `docs/`. `EXPLAIN.md` has simple explanations and likely oral questions.
+
+
+## Linux setup
+
+From the project directory (the one containing `manage.py`):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_demo
+python manage.py test core
+python manage.py runserver
+```
+
+In a second terminal, serve the client:
+
+```bash
+cd client
+python3 -m http.server 5500
+```
+
+Open `http://127.0.0.1:5500/`. The pharmacy portal is `/login.html`.

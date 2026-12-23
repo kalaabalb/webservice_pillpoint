@@ -1,3 +1,4 @@
+from django.conf import settings
 import math
 import csv
 import io
@@ -5,9 +6,10 @@ from decimal import Decimal, InvalidOperation
 from difflib import get_close_matches
 import secrets
 import string
-from django.db import IntegrityError, transaction
+import time
+from django.db import IntegrityError, OperationalError, transaction
 from django.db.models.deletion import ProtectedError
-from django.db.models import F
+from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, serializers, status, viewsets
@@ -37,6 +39,15 @@ class FriendlyModelViewSet(viewsets.ModelViewSet):
                 serializer.save()
         except IntegrityError as error:
             raise serializers.ValidationError({"non_field_errors": ["This update conflicts with an existing record."]}) from error
+
+    def perform_destroy(self, instance):
+        try:
+            with transaction.atomic():
+                instance.delete()
+        except ProtectedError as error:
+            raise serializers.ValidationError({
+                "detail": "This record has reservation history and cannot be deleted. Keep the record and set its stock quantity to zero."
+            }) from error
 
 
 class IsAdminOrReadOnly(permissions.BasePermission):
@@ -236,26 +247,45 @@ class ReservationCreateView(APIView):
 
     @extend_schema(request=ReservationCreateSerializer, responses={201: PublicReservationSerializer, 400: OpenApiResponse(description="Reservation details are invalid."), 409: OpenApiResponse(description="There is not enough stock for this reservation.")})
     def post(self, request):
-        expire_due_reservations()
-        serializer = ReservationCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        stock = serializer.validated_data["stock"]
-        quantity = serializer.validated_data["quantity"]
-        now = timezone.now()
-        with transaction.atomic():
-            reserved = Stock.objects.filter(pk=stock.pk, quantity__gte=quantity).update(quantity=F("quantity") - quantity, updated_at=now)
-            if not reserved:
-                return Response({"detail": "There is not enough medicine available for that quantity."}, status=status.HTTP_409_CONFLICT)
-            current_stock = Stock.objects.select_related("pharmacy", "medicine").get(pk=stock.pk)
-            record_stock_change(current_stock, StockHistory.Action.RESERVED)
-            reservation = Reservation.objects.create(
-                stock=current_stock,
-                patient_name=serializer.validated_data["patient_name"],
-                patient_phone=serializer.validated_data["patient_phone"],
-                quantity=quantity,
-                pickup_code=new_pickup_code(),
-                expires_at=reservation_expiry_time(now),
-            )
+        reservation = None
+        for attempt in range(8):
+            try:
+                expire_due_reservations()
+                serializer = ReservationCreateSerializer(data=request.data)
+                serializer.is_valid(raise_exception=True)
+                stock = serializer.validated_data["stock"]
+                quantity = serializer.validated_data["quantity"]
+                now = timezone.now()
+                with transaction.atomic():
+                    phone = serializer.validated_data["patient_phone"]
+                    max_active_quantity = int(getattr(settings, "MAX_ACTIVE_RESERVATION_QUANTITY_PER_PHONE", 10))
+                    already_reserved = Reservation.objects.filter(
+                        patient_phone=phone,
+                        status__in=OPEN_STATUSES,
+                        expires_at__gt=now,
+                    ).aggregate(total=Sum("quantity"))["total"] or 0
+                    if already_reserved + quantity > max_active_quantity:
+                        return Response({"detail": f"A phone number may have at most {max_active_quantity} packs reserved at a time."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+                    reserved = Stock.objects.filter(pk=stock.pk, quantity__gte=quantity).update(quantity=F("quantity") - quantity, updated_at=now)
+                    if not reserved:
+                        return Response({"detail": "There is not enough medicine available for that quantity."}, status=status.HTTP_409_CONFLICT)
+                    current_stock = Stock.objects.select_related("pharmacy", "medicine").get(pk=stock.pk)
+                    record_stock_change(current_stock, StockHistory.Action.RESERVED)
+                    reservation = Reservation.objects.create(
+                        stock=current_stock,
+                        patient_name=serializer.validated_data["patient_name"],
+                        patient_phone=serializer.validated_data["patient_phone"],
+                        quantity=quantity,
+                        pickup_code=new_pickup_code(),
+                        expires_at=reservation_expiry_time(now),
+                    )
+                break
+            except OperationalError as error:
+                if "locked" not in str(error).lower() or attempt == 7:
+                    raise
+                # SQLite serializes writers; shared-cache connections can report
+                # SQLITE_LOCKED immediately, so retry after the competing write.
+                time.sleep(0.025 * (attempt + 1))
         return Response(PublicReservationSerializer(reservation).data, status=status.HTTP_201_CREATED)
 
 

@@ -35,7 +35,7 @@ The main entities are Pharmacy, Medicine, Stock, OpeningHours, Reservation and S
 
 ## 8. API and implementation
 
-The API is available under `/api/v1/` and legacy `/api/` aliases remain. Pharmacy and medicine catalog writes are admin-only. Stock writes are tied to an authenticated pharmacy or admin. Search and suggestions are public. Pickup creation reserves quantity in a transaction; pharmacy status changes are ownership-checked. Swagger is at `/api/v1/docs/`.
+The API is available under `/api/v1/` and legacy `/api/` aliases remain. Pharmacy and medicine catalog writes are admin-only. Stock writes are tied to an authenticated pharmacy or admin. Search and suggestions are public. Pickup creation reserves quantity in a transaction, retries transient SQLite lock contention, and applies a configurable 10 active-pack cap per phone; pharmacy status changes are ownership-checked. Swagger is at `/api/v1/docs/`.
 
 ## 9. Client and user workflows
 
@@ -47,7 +47,7 @@ Token authentication and pharmacy ownership checks protect staff workflows. Publ
 
 ## 11. Testing and results
 
-Ran `.venv/bin/python manage.py check` successfully. Ran `.venv/bin/python manage.py test core`: 17 tests passed. Ran `manage.py spectacular --validate --file /tmp/pillpoint-v1.yaml` without schema validation errors. Ran Node syntax checks for the client JavaScript files and `git diff --check`. Earlier browser work verified OSM tiles and a denied-geolocation fallback; it also exercised a reservation from public request through pharmacy completion. Headless Chrome screenshots were captured for the public landing page at desktop and mobile widths and the desktop login page (see `screenshots/`). The dashboard, populated results/map and dashboard mobile view were not captured in this pass. Docker and GitHub Actions were not run locally.
+Ran `.venv/bin/python manage.py check` successfully. Ran `.venv/bin/python manage.py test core`: 20 tests passed, including the simultaneous SQLite reservation test. The race test also passed five consecutive isolated runs. Ran `.venv/bin/python manage.py spectacular --validate --file /tmp/pillpoint-final.yaml` without schema validation errors. Ran Node syntax checks for the client JavaScript files and `git diff --check`. Earlier browser work verified denied-geolocation fallback and exercised reservation ownership/lifecycle. This pass captured public landing desktop/mobile, login desktop, Bahir Dar results with loaded OSM tiles, a generated pickup code, a seeded pharmacy dashboard, and actual CSV row-level error feedback (images below). Docker and GitHub Actions were not run locally.
 
 ## 12. Conclusion and future work
 
@@ -59,3 +59,16 @@ The repository demonstrates core REST, data modeling, ownership, reservation and
 - Django REST Framework documentation: https://www.django-rest-framework.org/
 - Leaflet documentation: https://leafletjs.com/reference.html
 - OpenStreetMap: https://www.openstreetmap.org/
+
+
+## Screenshot appendix
+
+The following images were captured from the running local app using fictional seeded data on 2026-12-24.
+
+![Public search results and OpenStreetMap map](screenshots/search-results-map.png)
+
+![Generated fictional pickup code](screenshots/reservation-code.png)
+
+![Pharmacy dashboard](screenshots/dashboard.png)
+
+![CSV import with a row-level validation error](screenshots/csv-row-errors.png)

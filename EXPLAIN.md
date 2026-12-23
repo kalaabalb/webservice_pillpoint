@@ -18,11 +18,13 @@ PillPoint helps a person find a medicine listed by a nearby pharmacy. It is a un
 
 **Why use a separate Stock table?** A medicine can be held by many pharmacies, and each pharmacy has different quantity and price. Stock is the many-to-many relationship with extra fields.
 
-**How do you stop two patients reserving the last item?** The reservation service conditionally subtracts quantity in a database transaction. If the update affects no row, there was not enough stock, so it returns a conflict response.
+**How do you stop two patients reserving the last item?** The reservation service conditionally subtracts quantity in a database transaction. If SQLite reports a transient table/database lock, the request retries the full operation a few times. If the conditional update affects no row, there was not enough stock, so it returns a conflict response.
 
 **How is a pharmacy prevented from seeing another pharmacy's patient details?** The authenticated user's linked pharmacy is used to filter reservation rows. A status update checks the same ownership and returns 403 for another pharmacy.
 
 **Why store a pickup code?** It lets the patient refer to a request without an account. The public lookup only returns safe status details; patient name and phone are returned only in the pharmacy's protected queue.
+
+**Can one phone reserve repeatedly?** There is a configurable cap of ten active packs per submitted phone number. This is a simple abuse limit. The project does not verify phone ownership, so people can evade it by using another number.
 
 **What happens when a reservation expires?** The expiry service marks pending/confirmed due reservations expired and returns their reserved quantity. It is run by relevant API activity; this is not a background scheduler.
 
