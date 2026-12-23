@@ -8,11 +8,12 @@ let userLocation = null;
 let map = null;
 let mapMarkers = null;
 let locationNotice = '';
+let selectedStock = null;
 
-async function api(path) {
-  const response = await fetch(`${API_BASE}${path}`);
+async function api(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {headers: {'Content-Type': 'application/json'}, ...options});
   const data = await response.json();
-  if (!response.ok) throw new Error(JSON.stringify(data));
+  if (!response.ok) {const error = new Error(JSON.stringify(data)); error.status = response.status; throw error;}
   return data;
 }
 
@@ -75,6 +76,12 @@ function renderResults(rows) {
     call.href = `tel:${encodeURIComponent(row.pharmacy_phone)}`;
     call.textContent = `☎  Call pharmacy · ${row.pharmacy_phone}`;
     card.append(call);
+    const reserve = document.createElement('button');
+    reserve.className = 'reserve-button';
+    reserve.type = 'button';
+    reserve.textContent = 'Reserve for pickup →';
+    reserve.addEventListener('click', () => openReservation(row));
+    card.append(reserve);
     resultsList.append(card);
   }
   if (locationNotice) {searchState.textContent = locationNotice; searchState.className = 'state-card';}
@@ -191,3 +198,52 @@ function updateMap(rows) {
   map.fitBounds(mapMarkers.getBounds().pad(.2), {maxZoom: 14});
   setTimeout(() => map.invalidateSize(), 0);
 }
+
+function openReservation(row) {
+  selectedStock = row;
+  document.getElementById('reservation-title').textContent = `Reserve ${row.medicine_name}`;
+  document.getElementById('reservation-pharmacy').textContent = `${row.pharmacy_name} · ${row.pharmacy_city} · ${Number(row.price).toFixed(2)} ETB per pack`;
+  document.getElementById('reservation-error').textContent = '';
+  document.getElementById('reservation-success').classList.add('hidden');
+  document.getElementById('reservation-form').classList.remove('hidden');
+  document.getElementById('reservation-modal').classList.remove('hidden');
+  document.querySelector('#reservation-form [name="patient_name"]').focus();
+}
+
+async function createReservation(event) {
+  event.preventDefault();
+  if (!selectedStock) return;
+  const form = event.currentTarget;
+  const submit = document.getElementById('reservation-submit');
+  const error = document.getElementById('reservation-error');
+  error.textContent = '';
+  submit.disabled = true;
+  submit.textContent = 'Requesting…';
+  try {
+    const values = Object.fromEntries(new FormData(form));
+    const reservation = await api('/reservations/', {method: 'POST', body: JSON.stringify({
+      stock: selectedStock.id,
+      quantity: Number(values.quantity),
+      patient_name: values.patient_name,
+      patient_phone: values.patient_phone,
+    })});
+    form.classList.add('hidden');
+    document.getElementById('pickup-code').textContent = reservation.pickup_code;
+    document.getElementById('pickup-expiry').textContent = `Request expires ${new Date(reservation.expires_at).toLocaleString()}. The pharmacy must confirm it.`;
+    document.getElementById('reservation-success').classList.remove('hidden');
+    lastSearch && runSearch();
+  } catch (err) {
+    error.textContent = err.status === 409 ? 'There is not enough stock for that quantity. Please lower the quantity or call the pharmacy.' : `We could not request a pickup code. ${err.message}`;
+  } finally {
+    submit.disabled = false;
+    submit.textContent = 'Request pickup code';
+  }
+}
+
+document.getElementById('reservation-form').addEventListener('submit', createReservation);
+const closeReservation = () => document.getElementById('reservation-modal').classList.add('hidden');
+document.getElementById('reservation-close').addEventListener('click', closeReservation);
+document.getElementById('reservation-cancel').addEventListener('click', closeReservation);
+document.getElementById('reservation-done').addEventListener('click', closeReservation);
+document.getElementById('reservation-modal').addEventListener('click', event => {if (event.target.id === 'reservation-modal') closeReservation();});
+document.addEventListener('keydown', event => {if (event.key === 'Escape') closeReservation();});

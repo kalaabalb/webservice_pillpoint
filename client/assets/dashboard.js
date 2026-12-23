@@ -5,6 +5,7 @@ const headers = {'Content-Type': 'application/json', Authorization: `Token ${tok
 let pharmacy = null;
 let stockRows = [];
 let medicineRows = [];
+let reservationRows = [];
 let editingStock = null;
 
 async function api(path, options = {}) {
@@ -73,6 +74,39 @@ function renderInventory() {
   else document.getElementById('dashboard-message').className = 'state-card hidden';
 }
 
+function renderReservations() {
+  const target = document.getElementById('reservation-list');
+  const message = document.getElementById('reservation-message');
+  target.replaceChildren();
+  document.getElementById('reservation-count').textContent = `${reservationRows.length} REQUEST${reservationRows.length === 1 ? '' : 'S'}`;
+  message.className = reservationRows.length ? 'state-card hidden' : 'state-card';
+  message.textContent = reservationRows.length ? '' : 'No pickup requests yet. New patient requests will appear here.';
+  for (const row of reservationRows) {
+    const card = document.createElement('article'); card.className = 'reservation-card';
+    const heading = document.createElement('div'); heading.className = 'reservation-card-heading';
+    const medicine = document.createElement('h3'); medicine.textContent = `${row.medicine_name} ${row.medicine_strength}`;
+    const status = document.createElement('span'); status.className = `reservation-status status-${row.status}`; status.textContent = row.status;
+    heading.append(medicine, status);
+    const patient = document.createElement('p'); patient.className = 'reservation-patient'; patient.textContent = `${row.patient_name} · ${row.patient_phone} · Quantity ${row.quantity}`;
+    const code = document.createElement('p'); code.className = 'reservation-code'; code.textContent = `Pickup code ${row.pickup_code}`;
+    const expiry = document.createElement('p'); expiry.className = 'reservation-expiry'; expiry.textContent = `Expires ${new Date(row.expires_at).toLocaleString()}`;
+    card.append(heading, patient, code, expiry);
+    const actions = document.createElement('div'); actions.className = 'reservation-actions';
+    const next = row.status === 'pending' ? [['confirmed', 'Confirm'], ['rejected', 'Reject']] : row.status === 'confirmed' ? [['completed', 'Mark picked up']] : [];
+    for (const [value, label] of next) {
+      const action = document.createElement('button'); action.type = 'button'; action.className = value === 'rejected' ? 'button button-light action-reject' : 'button button-primary'; action.textContent = label;
+      action.addEventListener('click', async () => {
+        action.disabled = true; action.textContent = 'Saving…';
+        try {await api(`/my-reservations/${row.id}/`, {method: 'PATCH', body: JSON.stringify({status: value})}); await loadDashboard();}
+        catch (error) {showMessage(`Could not update the pickup request. ${error.message}`, true); action.disabled = false; action.textContent = label;}
+      });
+      actions.append(action);
+    }
+    if (next.length) card.append(actions);
+    target.append(card);
+  }
+}
+
 function openStockModal(row = null) {
   editingStock = row;
   const form = document.getElementById('stock-form');
@@ -90,10 +124,11 @@ function openStockModal(row = null) {
 async function loadDashboard() {
   showMessage('Loading your pharmacy stock…');
   try {
-    [pharmacy, medicineRows, stockRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/')]);
+    [pharmacy, medicineRows, stockRows, reservationRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/'), api('/my-reservations/')]);
     document.getElementById('pharmacy-title').textContent = pharmacy.name;
     document.getElementById('pharmacy-subtitle').textContent = `${pharmacy.city} · ${pharmacy.address} · ${pharmacy.phone}`;
     renderInventory();
+    renderReservations();
   } catch (error) {showMessage(`We could not load your pharmacy dashboard. ${error.message}`, true);}
 }
 

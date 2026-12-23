@@ -18,6 +18,10 @@ For consistent examples, run `python manage.py seed_demo` first. The fictional l
 10. **Distance search** — `GET /api/search/?medicine=para&sort=distance&latitude=11.600&longitude=37.374`. Expect **200**, closest matching stock first, with `distance_km` values.
 11. **Token login** — `POST /api/auth/token/` with `{"username":"demo_blue_nile","password":"BlueNileDemo26!"}`. Expect **200** and a token. Use `Authorization: Token <token>` for pharmacy stock writes.
 12. **API docs** — open `GET /api/docs/` for Swagger UI and `GET /api/schema/` for the OpenAPI schema.
+13. **Patient reserve** — `POST /api/reservations/` with `{"stock":1,"quantity":2,"patient_name":"Demo Patient","patient_phone":"+251900000001"}`. Expect **201** with a pickup code and expiry, no patient fields, and the public stock quantity reduced by 2.
+14. **Pharmacy reservation queue** — sign in with a pharmacy account, call `GET /api/my-reservations/`, then `PATCH /api/my-reservations/{id}/` with `{"status":"confirmed"}` and later `{"status":"completed"}`. Expect **200** and private contact fields only on the owning pharmacy response.
+15. **Reject/refund quantity** — create a reservation and PATCH it to `{"status":"rejected"}`. Expect **200** and the reserved quantity returned to stock.
+16. **Oversell protection** — reserve the available amount, then request one extra unit. Expect **409** and no negative stock.
 
 Adjust the IDs in request bodies and paths to match the records created in your database. For the complete CRUD path, also exercise PUT/PATCH and DELETE on medicine and stock.
 

@@ -1,8 +1,10 @@
+from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
-from .models import Medicine, Pharmacy, Stock
+from .models import Medicine, Pharmacy, Reservation, Stock
 
 
 class PillPointApiTests(APITestCase):
@@ -113,3 +115,89 @@ class PillPointApiTests(APITestCase):
         docs = self.client.get("/api/docs/")
         self.assertEqual(docs.status_code, status.HTTP_200_OK)
         self.assertContains(docs, 'id="swagger-ui"')
+
+    def create_reservation(self, stock=None, quantity=2):
+        stock = stock or self.stock
+        return self.client.post("/api/reservations/", {
+            "stock": stock.id,
+            "quantity": quantity,
+            "patient_name": "Demo Patient",
+            "patient_phone": "+251900000001",
+        }, format="json")
+
+    def test_patient_reservation_returns_private_pickup_details_without_contact_fields(self):
+        response = self.create_reservation(quantity=4)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["status"], "pending")
+        self.assertEqual(response.data["quantity"], 4)
+        self.assertNotIn("patient_name", response.data)
+        self.assertNotIn("patient_phone", response.data)
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 8)
+        lookup = self.client.get(f"/api/reservations/{response.data['pickup_code']}/")
+        self.assertEqual(lookup.status_code, status.HTTP_200_OK)
+        self.assertNotIn("patient_name", lookup.data)
+        self.assertEqual(lookup.data["pharmacy_name"], self.pharmacy.name)
+
+    def test_reservation_cannot_oversell_and_stock_with_reservations_cannot_be_deleted(self):
+        response = self.create_reservation(quantity=8)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        response = self.create_reservation(quantity=5)
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 4)
+        response = self.create_reservation(quantity=2)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.client.force_authenticate(user=self.owner)
+        delete_response = self.client.delete(f"/api/stock/{self.stock.id}/")
+        self.assertEqual(delete_response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_only_owner_sees_patient_details_and_can_update_reservation_status(self):
+        created = self.create_reservation(quantity=3)
+        reservation_id = Reservation.objects.get(pickup_code=created.data["pickup_code"]).id
+        self.client.force_authenticate(user=self.other_owner)
+        self.assertEqual(self.client.get("/api/my-reservations/").data, [])
+        foreign = self.client.patch(f"/api/my-reservations/{reservation_id}/", {"status": "confirmed"}, format="json")
+        self.assertEqual(foreign.status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(user=self.owner)
+        private_list = self.client.get("/api/my-reservations/")
+        self.assertEqual(private_list.data[0]["patient_name"], "Demo Patient")
+        confirmed = self.client.patch(f"/api/my-reservations/{reservation_id}/", {"status": "confirmed"}, format="json")
+        self.assertEqual(confirmed.status_code, status.HTTP_200_OK)
+        self.assertEqual(confirmed.data["status"], "confirmed")
+        invalid_transition = self.client.patch(f"/api/my-reservations/{reservation_id}/", {"status": "rejected"}, format="json")
+        self.assertEqual(invalid_transition.status_code, status.HTTP_400_BAD_REQUEST)
+        completed = self.client.patch(f"/api/my-reservations/{reservation_id}/", {"status": "completed"}, format="json")
+        self.assertEqual(completed.status_code, status.HTTP_200_OK)
+        self.assertEqual(completed.data["status"], "completed")
+
+    def test_reject_and_expire_release_reserved_stock_once(self):
+        rejected = self.create_reservation(quantity=3)
+        reservation_id = Reservation.objects.get(pickup_code=rejected.data["pickup_code"]).id
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.patch(f"/api/my-reservations/{reservation_id}/", {"status": "rejected"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 12)
+
+        expired = self.create_reservation(quantity=4)
+        reservation = Reservation.objects.get(pickup_code=expired.data["pickup_code"])
+        Reservation.objects.filter(pk=reservation.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        public_status = self.client.get(f"/api/reservations/{reservation.pickup_code}/")
+        self.assertEqual(public_status.data["status"], "expired")
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 12)
+        self.client.get("/api/reservations/")
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 12)
+
+        confirmed_response = self.create_reservation(quantity=2)
+        confirmed = Reservation.objects.get(pickup_code=confirmed_response.data["pickup_code"])
+        self.client.force_authenticate(user=self.owner)
+        confirmation = self.client.patch(f"/api/my-reservations/{confirmed.id}/", {"status": "confirmed"}, format="json")
+        self.assertEqual(confirmation.status_code, status.HTTP_200_OK)
+        Reservation.objects.filter(pk=confirmed.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        expired_response = self.client.get(f"/api/reservations/{confirmed.pickup_code}/")
+        self.assertEqual(expired_response.data["status"], "expired")
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 12)

@@ -62,11 +62,17 @@ All endpoints accept and return JSON. Django REST Framework also provides a brow
 | GET | `/api/search/?medicine=paracetamol&city=Addis%20Ababa` | Find available matching stock, cheapest first; city is optional |
 | POST | `/api/auth/token/` | Exchange a pharmacy username/password for an authentication token |
 | GET | `/api/my-pharmacy/` | Read the signed-in pharmacy profile |
+| POST | `/api/reservations/` | Reserve an available quantity and receive a pickup code |
+| GET | `/api/reservations/{pickup_code}/` | Check pickup request status without exposing patient details |
+| GET | `/api/my-reservations/` | List reservations for the signed-in pharmacy, including patient details |
+| PATCH | `/api/my-reservations/{id}/` | Confirm, reject, or complete an owned reservation |
 | GET | `/api/schema/` | OpenAPI schema in JSON or YAML |
 | GET | `/api/docs/` | Swagger UI |
 | GET | `/api/redoc/` | ReDoc API reference |
 
 The search requires a non-empty `medicine` parameter (HTTP 400 otherwise) and only returns stock with quantity above zero. Distance sorting uses `sort=distance&latitude=...&longitude=...`. Successful reads/updates return 200, creates return 201, deletes return 204, invalid data returns 400, and missing detail records return 404. Public users can read and search; authenticated pharmacy accounts can manage their own stock. Staff users manage pharmacies and medicines.
+
+Patients can reserve up to 25 packs from one stock record. The quantity is deducted in the same database transaction that creates the reservation, so later requests cannot reserve the same units. Pickup requests expire after two hours by default; the next search or reservation request marks expired pending/confirmed requests as expired and returns the reserved quantity to stock. Pharmacy status changes are `pending → confirmed → completed` or `pending → rejected`. Reservation history protects its stock record from deletion; set the quantity to zero instead. Only the owning pharmacy account (or a staff admin) can see patient name and phone.
 
 Example stock JSON input:
 

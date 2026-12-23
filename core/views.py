@@ -1,12 +1,19 @@
 import math
+import secrets
+import string
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.db.models import F
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import permissions, serializers, status, viewsets
+from rest_framework.views import APIView
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
-from .models import Medicine, Pharmacy, Stock
-from .serializers import MedicineSerializer, PharmacySerializer, StockSerializer
+from .models import Medicine, Pharmacy, Reservation, Stock
+from .reservation_services import OPEN_STATUSES, expire_due_reservations, reservation_expiry_time
+from .serializers import MedicineSerializer, PharmacyReservationSerializer, PharmacySerializer, PublicReservationSerializer, ReservationActionSerializer, ReservationCreateSerializer, StockSerializer
 
 
 class FriendlyModelViewSet(viewsets.ModelViewSet):
@@ -76,6 +83,12 @@ class StockViewSet(FriendlyModelViewSet):
         except IntegrityError as error:
             raise serializers.ValidationError({"non_field_errors": ["This pharmacy already has a stock record for that medicine."]}) from error
 
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError as error:
+            raise serializers.ValidationError({"detail": "Stock with reservation history cannot be deleted. Set its quantity to zero instead."}) from error
+
 
 class StockOwnerOrAdmin(permissions.BasePermission):
     message = "You can only manage stock belonging to your pharmacy."
@@ -111,6 +124,7 @@ def my_pharmacy(request):
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
 def search_medicines(request):
+    expire_due_reservations()
     medicine = request.query_params.get("medicine", "").strip()
     city = request.query_params.get("city", "").strip()
     if not medicine:
@@ -146,3 +160,97 @@ def search_medicines(request):
         return Response(results)
     ordering = "-price" if direction == "-price" else "price"
     return Response(StockSerializer(matches.order_by(ordering, "id"), many=True).data)
+
+
+def new_pickup_code():
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "PIL-" + "".join(secrets.choice(alphabet) for _ in range(8))
+
+
+class ReservationCreateView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    @extend_schema(request=ReservationCreateSerializer, responses={201: PublicReservationSerializer, 400: OpenApiResponse(description="Reservation details are invalid."), 409: OpenApiResponse(description="There is not enough stock for this reservation.")})
+    def post(self, request):
+        expire_due_reservations()
+        serializer = ReservationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        stock = serializer.validated_data["stock"]
+        quantity = serializer.validated_data["quantity"]
+        now = timezone.now()
+        with transaction.atomic():
+            reserved = Stock.objects.filter(pk=stock.pk, quantity__gte=quantity).update(quantity=F("quantity") - quantity, updated_at=now)
+            if not reserved:
+                return Response({"detail": "There is not enough medicine available for that quantity."}, status=status.HTTP_409_CONFLICT)
+            current_stock = Stock.objects.select_related("pharmacy", "medicine").get(pk=stock.pk)
+            reservation = Reservation.objects.create(
+                stock=current_stock,
+                patient_name=serializer.validated_data["patient_name"],
+                patient_phone=serializer.validated_data["patient_phone"],
+                quantity=quantity,
+                pickup_code=new_pickup_code(),
+                expires_at=reservation_expiry_time(now),
+            )
+        return Response(PublicReservationSerializer(reservation).data, status=status.HTTP_201_CREATED)
+
+
+class ReservationLookupView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    @extend_schema(responses={200: PublicReservationSerializer, 404: OpenApiResponse(description="Pickup code was not found.")})
+    def get(self, request, pickup_code):
+        expire_due_reservations()
+        reservation = get_object_or_404(Reservation.objects.select_related("stock__pharmacy", "stock__medicine"), pickup_code=pickup_code.upper())
+        return Response(PublicReservationSerializer(reservation).data)
+
+
+class ReservationOwnerPermission(permissions.BasePermission):
+    message = "Only the pharmacy that owns this reservation can see patient details or change its status."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_staff or hasattr(user, "pharmacy")))
+
+    def has_object_permission(self, request, view, obj):
+        return request.user.is_staff or obj.stock.pharmacy.owner_id == request.user.id
+
+
+class MyReservationsView(APIView):
+    permission_classes = [ReservationOwnerPermission]
+
+    @extend_schema(responses={200: PharmacyReservationSerializer(many=True)})
+    def get(self, request):
+        expire_due_reservations()
+        rows = Reservation.objects.select_related("stock__pharmacy", "stock__medicine").all()
+        if not request.user.is_staff:
+            rows = rows.filter(stock__pharmacy=request.user.pharmacy)
+        return Response(PharmacyReservationSerializer(rows, many=True).data)
+
+
+class MyReservationStatusView(APIView):
+    permission_classes = [ReservationOwnerPermission]
+
+    @extend_schema(request=ReservationActionSerializer, responses={200: PharmacyReservationSerializer, 400: OpenApiResponse(description="That status change is not allowed."), 403: OpenApiResponse(description="Reservation belongs to another pharmacy."), 404: OpenApiResponse(description="Reservation does not exist.")})
+    def patch(self, request, reservation_id):
+        expire_due_reservations()
+        reservation = get_object_or_404(Reservation.objects.select_related("stock__pharmacy", "stock__medicine"), pk=reservation_id)
+        self.check_object_permissions(request, reservation)
+        serializer = ReservationActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_status = serializer.validated_data["status"]
+        allowed = {
+            Reservation.Status.PENDING: {Reservation.Status.CONFIRMED, Reservation.Status.REJECTED},
+            Reservation.Status.CONFIRMED: {Reservation.Status.COMPLETED},
+        }
+        if new_status not in allowed.get(reservation.status, set()):
+            return Response({"detail": f"A {reservation.status} reservation cannot become {new_status}."}, status=status.HTTP_400_BAD_REQUEST)
+        now = timezone.now()
+        with transaction.atomic():
+            changed = Reservation.objects.filter(pk=reservation.pk, status=reservation.status, expires_at__gt=now).update(status=new_status, updated_at=now)
+            if not changed:
+                expire_due_reservations(now)
+                return Response({"detail": "This reservation has expired or was already updated."}, status=status.HTTP_409_CONFLICT)
+            if new_status == Reservation.Status.REJECTED:
+                Stock.objects.filter(pk=reservation.stock_id).update(quantity=F("quantity") + reservation.quantity, updated_at=now)
+        reservation.refresh_from_db()
+        return Response(PharmacyReservationSerializer(reservation).data)

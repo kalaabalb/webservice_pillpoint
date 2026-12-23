@@ -1,7 +1,7 @@
 from decimal import Decimal
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.conf import settings
 
 
 class Pharmacy(models.Model):
@@ -45,3 +45,29 @@ class Stock(models.Model):
 
     def __str__(self):
         return f"{self.medicine} at {self.pharmacy}"
+
+
+class Reservation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        CONFIRMED = "confirmed", "Confirmed"
+        REJECTED = "rejected", "Rejected"
+        COMPLETED = "completed", "Completed"
+        EXPIRED = "expired", "Expired"
+
+    stock = models.ForeignKey(Stock, on_delete=models.PROTECT, related_name="reservations")
+    patient_name = models.CharField(max_length=100)
+    patient_phone = models.CharField(max_length=30)
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    pickup_code = models.CharField(max_length=12, unique=True, db_index=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "expires_at"], name="reservation_expiry_idx")]
+
+    def __str__(self):
+        return f"{self.pickup_code} — {self.stock.medicine} ({self.status})"
