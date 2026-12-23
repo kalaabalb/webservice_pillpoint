@@ -45,33 +45,35 @@ cd client
 py -m http.server 5500
 ```
 
-Visit `http://127.0.0.1:5500/` for public search or `/login.html` for a pharmacy account. The client calls `http://127.0.0.1:8000/api`.
+Visit `http://127.0.0.1:5500/` for public search or `/login.html` for a pharmacy account. The client calls `http://127.0.0.1:8000/api/v1`. The old `/api/` routes are kept as compatibility aliases.
 
 ## API endpoints
+
+The versioned API base is `/api/v1`. Swagger UI is at `/api/v1/docs/`; the schema is at `/api/v1/schema/`. Older `/api/` aliases are retained. Lists currently return complete arrays: pagination is planned but is not implemented. Errors use the framework responses and do not yet share one project-wide envelope.
 
 All endpoints accept and return JSON. Django REST Framework also provides a browsable API.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET, POST | `/api/pharmacies/` | List pharmacies or create one |
-| GET, PUT, PATCH, DELETE | `/api/pharmacies/{id}/` | Read, replace, update, or delete a pharmacy |
-| GET, POST | `/api/medicines/` | List medicines or create one |
-| GET, PUT, PATCH, DELETE | `/api/medicines/{id}/` | Read, replace, update, or delete a medicine |
-| GET, POST | `/api/stock/` | List stock or create a stock record |
-| GET, PUT, PATCH, DELETE | `/api/stock/{id}/` | Read, replace, update, or delete a stock record |
-| GET | `/api/search/?medicine=paracetamol&city=Addis%20Ababa` | Find available matching stock, cheapest first; city is optional |
-| GET | `/api/search/suggestions/?q=para` | Autocomplete medicine names and nearby spellings |
-| POST | `/api/auth/token/` | Exchange a pharmacy username/password for an authentication token |
-| GET | `/api/my-pharmacy/` | Read the signed-in pharmacy profile |
-| POST | `/api/reservations/` | Reserve an available quantity and receive a pickup code |
-| GET | `/api/reservations/{pickup_code}/` | Check pickup request status without exposing patient details |
-| GET | `/api/my-reservations/` | List reservations for the signed-in pharmacy, including patient details |
-| PATCH | `/api/my-reservations/{id}/` | Confirm, reject, or complete an owned reservation |
-| GET | `/api/my-stock-history/` | Read the pharmacy's last 100 stock change events |
-| POST | `/api/stock/import/` | Import a UTF-8 CSV into the signed-in pharmacy's own stock |
-| GET | `/api/schema/` | OpenAPI schema in JSON or YAML |
-| GET | `/api/docs/` | Swagger UI |
-| GET | `/api/redoc/` | ReDoc API reference |
+| GET, POST | `/api/v1/pharmacies/` | List pharmacies or create one |
+| GET, PUT, PATCH, DELETE | `/api/v1/pharmacies/{id}/` | Read, replace, update, or delete a pharmacy |
+| GET, POST | `/api/v1/medicines/` | List medicines or create one |
+| GET, PUT, PATCH, DELETE | `/api/v1/medicines/{id}/` | Read, replace, update, or delete a medicine |
+| GET, POST | `/api/v1/stock/` | List stock or create a stock record |
+| GET, PUT, PATCH, DELETE | `/api/v1/stock/{id}/` | Read, replace, update, or delete a stock record |
+| GET | `/api/v1/search/?medicine=paracetamol&city=Addis%20Ababa` | Find available matching stock, cheapest first; city is optional |
+| GET | `/api/v1/search/suggestions/?q=para` | Autocomplete medicine names and nearby spellings |
+| POST | `/api/v1/auth/token/` | Exchange a pharmacy username/password for an authentication token |
+| GET | `/api/v1/my-pharmacy/` | Read the signed-in pharmacy profile |
+| POST | `/api/v1/reservations/` | Reserve an available quantity and receive a pickup code |
+| GET | `/api/v1/reservations/{pickup_code}/` | Check pickup request status without exposing patient details |
+| GET | `/api/v1/my-reservations/` | List reservations for the signed-in pharmacy, including patient details |
+| PATCH | `/api/v1/my-reservations/{id}/` | Confirm, reject, or complete an owned reservation |
+| GET | `/api/v1/my-stock-history/` | Read the pharmacy's last 100 stock change events |
+| POST | `/api/v1/stock/import/` | Import a UTF-8 CSV into the signed-in pharmacy's own stock |
+| GET | `/api/v1/schema/` | OpenAPI schema in JSON or YAML |
+| GET | `/api/v1/docs/` | Swagger UI |
+| GET | `/api/v1/redoc/` | ReDoc API reference |
 
 The search requires a non-empty `medicine` parameter (HTTP 400 otherwise) and only returns stock with quantity above zero. It supports `city`, `min_price`, `max_price`, and `open_now=true`; near-matches such as a small spelling mistake use the closest medicine name. Distance sorting uses `sort=distance&latitude=...&longitude=...`. Pharmacy opening hours are managed in Django admin. Public users can read and search; authenticated pharmacy accounts can manage their own stock. Staff users manage pharmacies, medicines, and opening hours.
 
@@ -94,3 +96,9 @@ Example stock JSON input:
 - **Stock** links one pharmacy to one medicine and stores quantity, positive price, and the last update time. Each pharmacy-medicine pair is unique; deleting either parent deletes its stock rows.
 
 The SQLite database is `db.sqlite3`, created locally by migrations and excluded from Git.
+
+## Environment, Docker and CI
+
+Copy `.env.example` to `.env` and set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, CORS settings and throttle rates as needed. Django does not automatically read `.env`; export those variables in your shell or configure your environment to load the file. The Dockerfile builds an image and runs migrations, then starts Django’s development server for classroom use. Use a production server and HTTPS before public deployment. GitHub Actions is configured to run system checks and the core tests; this workflow was not run remotely as part of this report.
+
+Architecture, database and use-case diagrams, demo script and report draft are in `docs/`. `EXPLAIN.md` has simple explanations and likely oral questions.

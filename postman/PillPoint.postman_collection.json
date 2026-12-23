@@ -1,0 +1,23 @@
+{
+  "info": {
+    "name": "PillPoint API v1",
+    "description": "Requests for fictional demo data. Sign in first and copy the returned token into the token variable.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1"},
+    {"key": "token", "value": ""},
+    {"key": "pickupCode", "value": "PIL-REPLACE"}
+  ],
+  "item": [
+    {"name": "Public search", "request": {"method": "GET", "url": "{{baseUrl}}/search/?medicine=paracetamol&city=Bahir%20Dar&sort=price"}},
+    {"name": "Autocomplete suggestions", "request": {"method": "GET", "url": "{{baseUrl}}/search/suggestions/?q=para"}},
+    {"name": "Create pickup reservation", "request": {"method": "POST", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"stock\": 1, \"quantity\": 1, \"patient_name\": \"Demo Patient\", \"patient_phone\": \"0900000000\"}"}, "url": "{{baseUrl}}/reservations/"}},
+    {"name": "Check pickup code", "request": {"method": "GET", "url": "{{baseUrl}}/reservations/{{pickupCode}}/"}},
+    {"name": "Pharmacy token login", "request": {"method": "POST", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"username\": \"demo_blue_nile\", \"password\": \"BlueNileDemo26!\"}"}, "url": "{{baseUrl}}/auth/token/"}},
+    {"name": "My pharmacy reservations", "request": {"method": "GET", "header": [{"key": "Authorization", "value": "Token {{token}}"}], "url": "{{baseUrl}}/my-reservations/"}},
+    {"name": "Public medicines", "request": {"method": "GET", "url": "{{baseUrl}}/medicines/"}},
+    {"name": "Public pharmacies", "request": {"method": "GET", "url": "{{baseUrl}}/pharmacies/"}},
+    {"name": "API documentation", "request": {"method": "GET", "url": "http://127.0.0.1:8000/api/v1/docs/"}}
+  ]
+}
