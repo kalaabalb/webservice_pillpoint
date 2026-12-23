@@ -48,5 +48,7 @@ def search_medicines(request):
     matches = Stock.objects.filter(quantity__gt=0, medicine__name__icontains=medicine)
     if city:
         matches = matches.filter(pharmacy__city__icontains=city)
-    matches = matches.select_related("pharmacy", "medicine").order_by("price", "id")
+    direction = request.query_params.get("sort", "price")
+    ordering = "-price" if direction == "-price" else "price"
+    matches = matches.select_related("pharmacy", "medicine").order_by(ordering, "id")
     return Response(StockSerializer(matches, many=True).data)
