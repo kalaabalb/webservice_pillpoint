@@ -110,3 +110,7 @@ The original chat brief asked for a plain client that can manage pharmacies and 
 ## Phase 2 outcome
 
 Fixed/mitigated the three selected weaknesses: added a per-IP reservation throttle and tests, made non-debug settings require a secret and default to debug off, and translated dynamic and placeholder text with a key-coverage test. Pagination, uniform error responses, expiry scheduling and catalog CRUD UI remain open. The official PDF is still pending; this review uses the brief from chat.
+
+## Assignment PDF follow-up (2026-12-24)
+
+The user later supplied `/home/kalaab/Downloads/Web Service Assignment.pdf`. Its report rubric has these 12 required sections: Title page; Introduction and problem statement; Objectives; Description and justification of selected technology; System architecture or overall design; Description of implemented service operations or API endpoints; Database design; Implementation details; Testing procedures and results; Screenshots showing successful service execution and client communication; Challenges encountered and solutions; Conclusion. `docs/report-draft.md` now uses those exact 12 numbered headings. The older findings above describing the PDF as pending reflect the earlier review date and are superseded for report structure. The PDF is used as assignment guidance; user instructions control this task.

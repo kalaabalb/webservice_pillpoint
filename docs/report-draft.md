@@ -3,67 +3,51 @@
 **University Web Services assignment — report draft**  
 **Group:** Abrham Chernet, Bilal Worku, Solomon Temesgen, Kalaab Alebachew, Nathan Tibebu, Mahider Samuel
 
-> The assignment's official 12 section headings were not supplied in this workspace. These 12 conventional headings are a draft structure and should be replaced/reordered to match the lecturer's rubric. Do not treat the suggested member speaking roles in `EXPLAIN.md` as confirmed work allocation.
+## 1. Title page
 
-## 1. Abstract
+**Project title:** PillPoint: A RESTful Web Service for Locating Available Medicines in Ethiopian Pharmacies
 
-PillPoint is a Django REST Framework service with a plain browser client for searching medicine listings by name and city, comparing prices, viewing pharmacy map locations, and requesting pickup. Pharmacy staff use token-protected endpoints and a dashboard to maintain stock and process reservations. The project uses SQLite for an explainable university implementation.
+**Course:** University Web Services
 
-## 2. Introduction
+**Group members:** Abrham Chernet, Bilal Worku, Solomon Temesgen, Kalaab Alebachew, Nathan Tibebu, Mahider Samuel
 
-A person may need to contact or visit several pharmacies to learn whether a medicine is available. PillPoint demonstrates how a REST API can make pharmacy-entered availability searchable. Search information can become old, so the interface exposes confirmation times and warnings.
+## 2. Introduction and problem statement
 
-## 3. Problem statement
+A person may need to contact or visit several pharmacies to learn whether a medicine is listed as available and compare its price. PillPoint demonstrates how pharmacy-entered availability can be searched through a REST API and a browser client. Stock information can become old, so the service exposes confirmation times and stale-data warnings. It does not establish that a medicine is clinically appropriate or guarantee physical stock.
 
-The project addresses the difficulty of discovering which participating pharmacy lists a requested medicine and at what price. It does not establish that a medicine is clinically appropriate or guarantee physical stock.
+## 3. Objectives
 
-## 4. Objectives
+The project models pharmacies, medicines and stock; exposes REST endpoints; protects pharmacy operations; offers public medicine search and map results; and demonstrates pickup reservations and stock workflows. Its academic objective is to show HTTP operations, JSON, validation, persistence and client-server communication in a small explainable application.
 
-The objectives are to model pharmacies, medicines and stock; expose REST endpoints; protect pharmacy operations; offer public search and map results; and demonstrate reservation, import and audit-style workflows.
+## 4. Description and justification of selected technology
 
-## 5. Scope and requirements
+The project selected REST (the assignment's technology choice B). Django REST Framework provides JSON endpoints, serializers, permissions and token authentication. Django and SQLite keep the data model and local setup approachable for students. The client uses plain HTML, CSS and JavaScript. Leaflet displays map markers and OpenStreetMap supplies tiles; drf-spectacular generates Swagger UI. These choices demonstrate a common HTTP API while keeping the implementation within the assignment's Web Services scope.
 
-The implemented scope includes public search, city and price filters, opening hours, typo suggestions, map and distance sorting, pickup requests, token login, pharmacy stock management, CSV import, stock-history display and fictional seed data. The system is a class project and does not integrate with pharmacy point-of-sale systems, payment processors, national medicine registries or clinical decision tools.
+## 5. System architecture or overall design
 
-## 6. Architecture and technologies
+The browser client sends HTTP requests to Django REST Framework. The API validates input, checks permissions and reads or writes SQLite records. Public search and reservation lookup are available without login. Staff use a token for pharmacy and medicine catalog changes; pharmacy accounts use a token for their own stock and reservation workflows. The architecture diagram is in `diagrams/architecture.md`.
 
-The static client uses HTML, CSS and JavaScript. Django and DRF provide JSON endpoints, validation and permissions. SQLite is the database. Leaflet renders map results, and OpenStreetMap supplies tiles. Swagger UI is generated with drf-spectacular. The architecture diagram is in `diagrams/architecture.md`.
+## 6. Description of implemented service operations or API endpoints
+
+The versioned API is under `/api/v1/`; legacy `/api/` aliases remain. Public operations include `GET /search/`, `GET /search/suggestions/`, `GET /pharmacies/`, `GET /medicines/`, `POST /reservations/` and `GET /reservations/{pickup_code}/`. Staff-only catalog CRUD is provided at `/pharmacies/` and `/medicines/`. Stock CRUD is at `/stock/`; pharmacy operations include token login, `/my-pharmacy/`, `/my-reservations/`, `/my-stock-history/` and `/stock/import/`. Swagger UI is at `/api/v1/docs/`. The Postman collection executes status demonstrations for both catalog resources; observed results are in Section 9 and `TESTING.md`.
 
 ## 7. Database design
 
-The main entities are Pharmacy, Medicine, Stock, OpeningHours, Reservation and StockHistory. Stock has unique pharmacy/medicine pairs and stores quantity, price and confirmation timestamp. Reservation references stock and stores pickup code, quantity, patient contact details, status and expiry. See `diagrams/database.md` for the relationship diagram.
+The main entities are Pharmacy, Medicine, Stock, OpeningHours, Reservation and StockHistory. Stock has a unique pharmacy/medicine pair and stores quantity, price and confirmation timestamps. Reservation references stock and stores pickup code, quantity, patient contact details, status and expiry. Stock history preserves change details and can retain a deleted stock association as null. See `diagrams/database.md` for the entity relationship diagram.
 
-## 8. API and implementation
+## 8. Implementation details
 
-The API is available under `/api/v1/` and legacy `/api/` aliases remain. Pharmacy and medicine catalog writes are admin-only. Stock writes are tied to an authenticated pharmacy or admin. Search and suggestions are public. Pickup creation reserves quantity in a transaction, retries transient SQLite lock contention, and applies a configurable 10 active-pack cap per phone; pharmacy status changes are ownership-checked. Swagger is at `/api/v1/docs/`.
+The public client supports search, city and price filters, opening hours, typo suggestions, map and distance sorting, and pickup requests. The pharmacy dashboard shows stock, low-stock and old-confirmation warnings, history, pickup requests, a quantity chart and CSV import feedback. English and Amharic are supported; Amharic text is marked for proofreading. Reservation quantity changes occur in a database transaction, transient SQLite lock errors are retried, and an active-pack cap is enforced per submitted phone number. Expiry processing runs during relevant requests. These are class-project mechanisms, not verified identity or production operations.
 
-## 9. Client and user workflows
+## 9. Testing procedures and results
 
-The public page supports search, filters, price/distance sorting, map results and pickup requests. The pharmacy dashboard shows stock, low-stock and old-confirmation warnings, recent history, pickup requests, a quantity chart and CSV import feedback. The English/Amharic switch translates static and dynamic client copy; Amharic text is marked for proofreading and still needs a native-speaker review.
+On 2026-12-24, the Postman collection was run with Newman against the local service using the seeded `demo_admin` staff token. All 24 requests and all 27 assertions passed. For both pharmacies and medicines, create returned 201; list, get-by-ID and update returned 200; delete returned 204; invalid input returned 400; and a missing ID returned 404. The collection also ran public search, suggestions, reservation creation and lookup, pharmacy token login, private reservation listing, public catalog reads and Swagger UI; each returned its asserted status. `TESTING.md` records each CRUD result and the Newman totals.
 
-## 10. Security and data handling
+The current Django suite ran 23 tests successfully (`manage.py test core`), including concurrent SQLite reservations, reservation throttling and protected deletes. `manage.py check` reported no issues during that run. Prior recorded checks include schema validation, Node syntax checks and two client translation tests; Docker and GitHub Actions were not run locally. Browser screenshots below were captured from the local app with fictional seeded data. The project does not claim a production deployment or a full security audit.
 
-Token authentication and pharmacy ownership checks protect staff workflows. Public pickup lookup omits patient contact information. Django settings can read a secret key, debug setting, allowed hosts, CORS origins and throttle rates from environment variables. The demo data and contact details are fictional. This repository does not demonstrate a production deployment or security audit.
+## 10. Screenshots showing successful service execution and client communication
 
-## 11. Testing and results
-
-Ran `.venv/bin/python manage.py check` successfully. Ran `.venv/bin/python manage.py test core`: 23 tests passed, including simultaneous SQLite reservations, reservation IP throttling and settings checks. The race test passed five consecutive isolated runs. Ran `.venv/bin/python manage.py spectacular --validate --file /tmp/pillpoint-final.yaml` without schema validation errors. Ran Node syntax checks and the two-test client translation key suite passed, as did `git diff --check`. Earlier browser work verified denied-geolocation fallback and exercised reservation ownership/lifecycle. This pass captured public landing desktop/mobile, login desktop, Bahir Dar results with loaded OSM tiles, a generated pickup code, a seeded pharmacy dashboard, and actual CSV row-level error feedback (images below). Docker and GitHub Actions were not run locally.
-
-## 12. Conclusion and future work
-
-The repository demonstrates core REST, data modeling, ownership, reservation and client patterns. Remaining engineering work includes API pagination, a consistent error format, production server configuration, broader browser regression coverage and native Amharic proofreading. Further work could add scheduled expiry processing and operational deployment monitoring. These are future tasks, not implemented claims.
-
-## References
-
-- Django project documentation: https://docs.djangoproject.com/
-- Django REST Framework documentation: https://www.django-rest-framework.org/
-- Leaflet documentation: https://leafletjs.com/reference.html
-- OpenStreetMap: https://www.openstreetmap.org/
-
-
-## Screenshot appendix
-
-The following images were captured from the running local app using fictional seeded data on 2026-12-24.
+The following images were captured from the running local app using fictional seeded data on 2026-12-24. They show public client communication with search, map results, reservation lookup and dashboard CSV feedback.
 
 ![Public search results and OpenStreetMap map](screenshots/search-results-map.png)
 
@@ -72,3 +56,11 @@ The following images were captured from the running local app using fictional se
 ![Pharmacy dashboard](screenshots/dashboard.png)
 
 ![CSV import with a row-level validation error](screenshots/csv-row-errors.png)
+
+## 11. Challenges encountered and solutions
+
+Concurrent SQLite reservation requests can contend for a write lock. The service retries transient lock errors and uses a transactional stock update; the automated concurrency test passed. Reservation history protects related records from deletion, so the API returns a clear validation response rather than an internal server error. CSV import validates the file and reports row-level issues. A simple per-phone and per-IP limit reduces repeated reservation abuse, but the phone number is not verified. The current report does not claim scheduled background expiry, production deployment or comprehensive browser automation.
+
+## 12. Conclusion
+
+PillPoint demonstrates a RESTful service, relational data model, token-protected operations, public search and a browser client for a fictional pharmacy dataset. Its observed tests and Postman results are recorded above and in `TESTING.md`. Remaining limitations include missing API pagination, no single uniform error schema, no production deployment check and the need for native-speaker proofreading of Amharic text. These remain limitations or future work, not implemented features.

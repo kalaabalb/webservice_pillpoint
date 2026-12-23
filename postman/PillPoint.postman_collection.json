@@ -1,23 +1,651 @@
 {
   "info": {
     "name": "PillPoint API v1",
-    "description": "Requests for fictional demo data. Sign in first and copy the returned token into the token variable.",
+    "description": "Sequential runnable demonstration. Starts with staff token login, exercises pharmacy and medicine CRUD/statuses, then public search, pickup and pharmacy-token requests. All data is fictional and temporary CRUD records are deleted.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {"key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1"},
-    {"key": "token", "value": ""},
-    {"key": "pickupCode", "value": "PIL-REPLACE"}
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api/v1"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "pickupCode",
+      "value": ""
+    },
+    {
+      "key": "pharmacyId",
+      "value": ""
+    },
+    {
+      "key": "medicineId",
+      "value": ""
+    },
+    {
+      "key": "missingPharmacyId",
+      "value": ""
+    },
+    {
+      "key": "missingMedicineId",
+      "value": ""
+    },
+    {
+      "key": "stockId",
+      "value": ""
+    }
   ],
   "item": [
-    {"name": "Public search", "request": {"method": "GET", "url": "{{baseUrl}}/search/?medicine=paracetamol&city=Bahir%20Dar&sort=price"}},
-    {"name": "Autocomplete suggestions", "request": {"method": "GET", "url": "{{baseUrl}}/search/suggestions/?q=para"}},
-    {"name": "Create pickup reservation", "request": {"method": "POST", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"stock\": 1, \"quantity\": 1, \"patient_name\": \"Demo Patient\", \"patient_phone\": \"0900000000\"}"}, "url": "{{baseUrl}}/reservations/"}},
-    {"name": "Check pickup code", "request": {"method": "GET", "url": "{{baseUrl}}/reservations/{{pickupCode}}/"}},
-    {"name": "Pharmacy token login", "request": {"method": "POST", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"username\": \"demo_blue_nile\", \"password\": \"BlueNileDemo26!\"}"}, "url": "{{baseUrl}}/auth/token/"}},
-    {"name": "My pharmacy reservations", "request": {"method": "GET", "header": [{"key": "Authorization", "value": "Token {{token}}"}], "url": "{{baseUrl}}/my-reservations/"}},
-    {"name": "Public medicines", "request": {"method": "GET", "url": "{{baseUrl}}/medicines/"}},
-    {"name": "Public pharmacies", "request": {"method": "GET", "url": "{{baseUrl}}/pharmacies/"}},
-    {"name": "API documentation", "request": {"method": "GET", "url": "http://127.0.0.1:8000/api/v1/docs/"}}
+    {
+      "name": "Staff token login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/token/",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"demo_admin\", \"password\": \"PillPointAdmin26!\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create pharmacy (staff)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/pharmacies/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Postman CRUD Pharmacy\", \"city\": \"Bahir Dar\", \"address\": \"Demo Road 10\", \"phone\": \"0900000091\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set(\"pharmacyId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List pharmacies (staff)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/pharmacies/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const rows = pm.response.json(); pm.test(\"response is a list\", function () { pm.expect(rows).to.be.an(\"array\"); }); pm.collectionVariables.set(\"missingPharmacyId\", Math.max(...rows.map(x => x.id)) + 1000);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get pharmacy by ID (staff)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/pharmacies/{{pharmacyId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update pharmacy (staff)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/pharmacies/{{pharmacyId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"address\": \"Demo Road 11\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete pharmacy (staff)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/pharmacies/{{pharmacyId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid pharmacy input (staff)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/pharmacies/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"\", \"city\": \"\", \"address\": \"\", \"phone\": \"\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing pharmacy record (staff)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/pharmacies/{{missingPharmacyId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create medicine (staff)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/medicines/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Postman Demo Medicine\", \"strength\": \"37 mg\", \"description\": \"Temporary Postman CRUD demonstration record\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set(\"medicineId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List medicines (staff)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/medicines/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const rows = pm.response.json(); pm.test(\"response is a list\", function () { pm.expect(rows).to.be.an(\"array\"); }); pm.collectionVariables.set(\"missingMedicineId\", Math.max(...rows.map(x => x.id)) + 1000);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get medicine by ID (staff)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/medicines/{{medicineId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update medicine (staff)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/medicines/{{medicineId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"description\": \"Updated by the Postman demonstration\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete medicine (staff)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/medicines/{{medicineId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid medicine input (staff)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/medicines/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"\", \"strength\": \"\", \"description\": \"\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing medicine record (staff)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/medicines/{{missingMedicineId}}/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public search",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/search/?medicine=paracetamol&city=Bahir%20Dar&sort=price"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const rows = pm.response.json(); pm.test(\"search returns a list\", function () { pm.expect(rows).to.be.an(\"array\").that.is.not.empty; }); pm.collectionVariables.set(\"stockId\", rows[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Autocomplete suggestions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/search/suggestions/?q=para"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create pickup reservation",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/reservations/",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"stock\": \"{{stockId}}\", \"quantity\": 1, \"patient_name\": \"Demo Patient\", \"patient_phone\": \"0900000091\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set(\"pickupCode\", pm.response.json().pickup_code);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check pickup code",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reservations/{{pickupCode}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pharmacy token login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/token/",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"demo_blue_nile\", \"password\": \"BlueNileDemo26!\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "My pharmacy reservations",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/my-reservations/",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public medicines",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/medicines/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public pharmacies",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/pharmacies/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API documentation",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/v1/docs/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    }
   ]
 }
