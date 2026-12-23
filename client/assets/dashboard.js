@@ -6,6 +6,7 @@ let pharmacy = null;
 let stockRows = [];
 let medicineRows = [];
 let reservationRows = [];
+let historyRows = [];
 let editingStock = null;
 
 async function api(path, options = {}) {
@@ -42,7 +43,8 @@ function renderInventory() {
     badge.textContent = row.quantity === 0 ? 'Out of stock' : `${row.quantity} available`;
     quantity.append(badge);
     const price = document.createElement('td'); price.textContent = `${Number(row.price).toFixed(2)} ETB`;
-    const updated = document.createElement('td'); updated.textContent = new Date(row.updated_at).toLocaleString();
+    const updated = document.createElement('td'); updated.textContent = new Date(row.last_confirmed_at).toLocaleString();
+    if (row.stock_is_stale) updated.className = 'stale-text';
     const action = document.createElement('td');
     const button = document.createElement('button'); button.className = 'table-action'; button.textContent = 'Update';
     button.addEventListener('click', () => openStockModal(row));
@@ -69,9 +71,28 @@ function renderInventory() {
   document.getElementById('low-count').textContent = lowRows.length;
   document.getElementById('low-stock-banner').classList.toggle('hidden', lowRows.length === 0);
   document.getElementById('low-stock-text').textContent = lowRows.length ? `${lowRows.map(row => `${row.medicine_name} (${row.quantity} left)`).join(', ')}.` : '';
+  const staleRows = stockRows.filter(row => row.stock_is_stale);
+  document.getElementById('stale-stock-banner').classList.toggle('hidden', staleRows.length === 0);
+  document.getElementById('stale-stock-text').textContent = staleRows.length ? `${staleRows.map(row => row.medicine_name).join(', ')} need a fresh confirmation.` : '';
   document.getElementById('inventory-empty').classList.toggle('hidden', stockRows.length !== 0);
   if (filter && visibleRows.length === 0) showMessage('No medicines match that filter.');
   else document.getElementById('dashboard-message').className = 'state-card hidden';
+}
+
+function renderHistory() {
+  const target = document.getElementById('history-list');
+  const message = document.getElementById('history-message');
+  target.replaceChildren();
+  message.className = historyRows.length ? 'state-card hidden' : 'state-card';
+  message.textContent = historyRows.length ? '' : 'No stock changes have been recorded yet.';
+  for (const row of historyRows) {
+    const entry = document.createElement('article'); entry.className = 'history-entry';
+    const action = document.createElement('strong'); action.textContent = `${row.action_label}: ${row.medicine_name} ${row.medicine_strength}`;
+    const quantity = document.createElement('span'); quantity.textContent = `${row.quantity_after} in stock`;
+    const time = document.createElement('time'); time.dateTime = row.recorded_at; time.textContent = new Date(row.recorded_at).toLocaleString();
+    entry.append(action, quantity, time);
+    target.append(entry);
+  }
 }
 
 function renderReservations() {
@@ -124,11 +145,12 @@ function openStockModal(row = null) {
 async function loadDashboard() {
   showMessage('Loading your pharmacy stock…');
   try {
-    [pharmacy, medicineRows, stockRows, reservationRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/'), api('/my-reservations/')]);
+    [pharmacy, medicineRows, stockRows, reservationRows, historyRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/'), api('/my-reservations/'), api('/my-stock-history/')]);
     document.getElementById('pharmacy-title').textContent = pharmacy.name;
     document.getElementById('pharmacy-subtitle').textContent = `${pharmacy.city} · ${pharmacy.address} · ${pharmacy.phone}`;
     renderInventory();
     renderReservations();
+    renderHistory();
   } catch (error) {showMessage(`We could not load your pharmacy dashboard. ${error.message}`, true);}
 }
 

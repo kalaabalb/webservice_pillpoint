@@ -1,6 +1,8 @@
 from rest_framework import serializers
+from datetime import timedelta
+from django.conf import settings
 from django.utils import timezone
-from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock
+from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock, StockHistory
 
 
 class OpeningHoursSerializer(serializers.ModelSerializer):
@@ -35,12 +37,13 @@ class StockSerializer(serializers.ModelSerializer):
     distance_km = serializers.FloatField(read_only=True, required=False, allow_null=True)
     pharmacy_open_now = serializers.SerializerMethodField()
     pharmacy_hours_today = serializers.SerializerMethodField()
+    stock_is_stale = serializers.SerializerMethodField()
     medicine_name = serializers.CharField(source="medicine.name", read_only=True)
     medicine_strength = serializers.CharField(source="medicine.strength", read_only=True)
 
     class Meta:
         model = Stock
-        fields = ["id", "pharmacy", "medicine", "quantity", "price", "updated_at", "pharmacy_name", "pharmacy_city", "pharmacy_address", "pharmacy_phone", "pharmacy_latitude", "pharmacy_longitude", "pharmacy_open_now", "pharmacy_hours_today", "medicine_name", "medicine_strength", "distance_km"]
+        fields = ["id", "pharmacy", "medicine", "quantity", "price", "updated_at", "last_confirmed_at", "stock_is_stale", "pharmacy_name", "pharmacy_city", "pharmacy_address", "pharmacy_phone", "pharmacy_latitude", "pharmacy_longitude", "pharmacy_open_now", "pharmacy_hours_today", "medicine_name", "medicine_strength", "distance_km"]
         read_only_fields = ["pharmacy"]
 
     def get_pharmacy_open_now(self, obj) -> bool | None:
@@ -57,6 +60,10 @@ class StockSerializer(serializers.ModelSerializer):
         if hours.is_closed:
             return "Closed today"
         return f"{hours.opens_at:%H:%M}–{hours.closes_at:%H:%M}"
+
+    def get_stock_is_stale(self, obj) -> bool:
+        age_days = int(getattr(settings, "STOCK_STALE_DAYS", 7))
+        return obj.last_confirmed_at < timezone.now() - timedelta(days=age_days)
 
     @staticmethod
     def _hours_today(obj):
@@ -94,3 +101,12 @@ class PharmacyReservationSerializer(serializers.ModelSerializer):
 
 class ReservationActionSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=[Reservation.Status.CONFIRMED, Reservation.Status.REJECTED, Reservation.Status.COMPLETED])
+
+
+class StockHistorySerializer(serializers.ModelSerializer):
+    action_label = serializers.CharField(source="get_action_display", read_only=True)
+    actor_username = serializers.CharField(source="actor.username", read_only=True, allow_null=True)
+
+    class Meta:
+        model = StockHistory
+        fields = ["id", "action", "action_label", "pharmacy_name", "medicine_name", "medicine_strength", "quantity_after", "price_after", "actor_username", "recorded_at"]

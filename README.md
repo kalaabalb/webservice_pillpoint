@@ -67,6 +67,7 @@ All endpoints accept and return JSON. Django REST Framework also provides a brow
 | GET | `/api/reservations/{pickup_code}/` | Check pickup request status without exposing patient details |
 | GET | `/api/my-reservations/` | List reservations for the signed-in pharmacy, including patient details |
 | PATCH | `/api/my-reservations/{id}/` | Confirm, reject, or complete an owned reservation |
+| GET | `/api/my-stock-history/` | Read the pharmacy's last 100 stock change events |
 | GET | `/api/schema/` | OpenAPI schema in JSON or YAML |
 | GET | `/api/docs/` | Swagger UI |
 | GET | `/api/redoc/` | ReDoc API reference |
@@ -74,6 +75,8 @@ All endpoints accept and return JSON. Django REST Framework also provides a brow
 The search requires a non-empty `medicine` parameter (HTTP 400 otherwise) and only returns stock with quantity above zero. It supports `city`, `min_price`, `max_price`, and `open_now=true`; near-matches such as a small spelling mistake use the closest medicine name. Distance sorting uses `sort=distance&latitude=...&longitude=...`. Pharmacy opening hours are managed in Django admin. Public users can read and search; authenticated pharmacy accounts can manage their own stock. Staff users manage pharmacies, medicines, and opening hours.
 
 Patients can reserve up to 25 packs from one stock record. The quantity is deducted in the same database transaction that creates the reservation, so later requests cannot reserve the same units. Pickup requests expire after two hours by default; the next search or reservation request marks expired pending/confirmed requests as expired and returns the reserved quantity to stock. Pharmacy status changes are `pending → confirmed → completed` or `pending → rejected`. Reservation history protects its stock record from deletion; set the quantity to zero instead. Only the owning pharmacy account (or a staff admin) can see patient name and phone.
+
+Each stock record has a separate last-confirmed timestamp. Reservations and reservation releases appear in stock history but do not make an old pharmacy confirmation look fresh. Search cards and the pharmacy dashboard warn when stock was last confirmed more than seven days ago. The pharmacy history view includes up to 100 recent changes and is private to that pharmacy.
 
 Example stock JSON input:
 

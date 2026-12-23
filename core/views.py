@@ -13,9 +13,10 @@ from rest_framework.views import APIView
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
-from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock
+from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock, StockHistory
 from .reservation_services import OPEN_STATUSES, expire_due_reservations, reservation_expiry_time
-from .serializers import MedicineSerializer, PharmacyReservationSerializer, PharmacySerializer, PublicReservationSerializer, ReservationActionSerializer, ReservationCreateSerializer, StockSerializer
+from .serializers import MedicineSerializer, PharmacyReservationSerializer, PharmacySerializer, PublicReservationSerializer, ReservationActionSerializer, ReservationCreateSerializer, StockHistorySerializer, StockSerializer
+from .stock_history import record_stock_change
 
 
 class FriendlyModelViewSet(viewsets.ModelViewSet):
@@ -81,13 +82,24 @@ class StockViewSet(FriendlyModelViewSet):
             pharmacy = self.request.user.pharmacy
         try:
             with transaction.atomic():
-                serializer.save(pharmacy=pharmacy)
+                stock = serializer.save(pharmacy=pharmacy, last_confirmed_at=timezone.now())
+                record_stock_change(stock, StockHistory.Action.CREATED, self.request.user)
         except IntegrityError as error:
             raise serializers.ValidationError({"non_field_errors": ["This pharmacy already has a stock record for that medicine."]}) from error
 
+    def perform_update(self, serializer):
+        try:
+            with transaction.atomic():
+                stock = serializer.save(last_confirmed_at=timezone.now())
+                record_stock_change(stock, StockHistory.Action.UPDATED, self.request.user)
+        except IntegrityError as error:
+            raise serializers.ValidationError({"non_field_errors": ["This update conflicts with an existing stock record."]}) from error
+
     def perform_destroy(self, instance):
         try:
-            instance.delete()
+            with transaction.atomic():
+                record_stock_change(instance, StockHistory.Action.DELETED, self.request.user)
+                instance.delete()
         except ProtectedError as error:
             raise serializers.ValidationError({"detail": "Stock with reservation history cannot be deleted. Set its quantity to zero instead."}) from error
 
@@ -232,6 +244,7 @@ class ReservationCreateView(APIView):
             if not reserved:
                 return Response({"detail": "There is not enough medicine available for that quantity."}, status=status.HTTP_409_CONFLICT)
             current_stock = Stock.objects.select_related("pharmacy", "medicine").get(pk=stock.pk)
+            record_stock_change(current_stock, StockHistory.Action.RESERVED)
             reservation = Reservation.objects.create(
                 stock=current_stock,
                 patient_name=serializer.validated_data["patient_name"],
@@ -301,5 +314,18 @@ class MyReservationStatusView(APIView):
                 return Response({"detail": "This reservation has expired or was already updated."}, status=status.HTTP_409_CONFLICT)
             if new_status == Reservation.Status.REJECTED:
                 Stock.objects.filter(pk=reservation.stock_id).update(quantity=F("quantity") + reservation.quantity, updated_at=now)
+                released_stock = Stock.objects.select_related("pharmacy", "medicine").get(pk=reservation.stock_id)
+                record_stock_change(released_stock, StockHistory.Action.RELEASED, request.user)
         reservation.refresh_from_db()
         return Response(PharmacyReservationSerializer(reservation).data)
+
+
+class MyStockHistoryView(APIView):
+    permission_classes = [StockOwnerOrAdmin]
+
+    @extend_schema(responses={200: StockHistorySerializer(many=True)})
+    def get(self, request):
+        rows = StockHistory.objects.select_related("actor", "pharmacy", "medicine").all()
+        if not request.user.is_staff:
+            rows = rows.filter(pharmacy=request.user.pharmacy)
+        return Response(StockHistorySerializer(rows[:100], many=True).data)

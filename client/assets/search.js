@@ -69,7 +69,8 @@ function renderResults(rows) {
     stock.textContent = row.quantity < 5 ? `LOW STOCK · ${row.quantity} left` : `IN STOCK · ${row.quantity} available`;
     const updated = document.createElement('span');
     updated.className = 'result-time';
-    updated.textContent = relativeTime(row.updated_at);
+    updated.textContent = `${row.stock_is_stale ? '⚠ Old confirmation · ' : 'Last confirmed '}${relativeTime(row.last_confirmed_at).replace('Updated ', '')}`;
+    if (row.stock_is_stale) updated.classList.add('stale-text');
     const hours = document.createElement('span');
     hours.className = `hours-pill${row.pharmacy_open_now === true ? ' open' : row.pharmacy_open_now === false ? ' closed' : ''}`;
     hours.textContent = row.pharmacy_open_now === true ? 'OPEN NOW' : row.pharmacy_open_now === false ? 'CLOSED' : 'HOURS UNKNOWN';

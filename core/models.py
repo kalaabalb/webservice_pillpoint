@@ -2,6 +2,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class Pharmacy(models.Model):
@@ -60,6 +61,7 @@ class Stock(models.Model):
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(0)])
     price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
     updated_at = models.DateTimeField(auto_now=True)
+    last_confirmed_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         constraints = [
@@ -70,6 +72,34 @@ class Stock(models.Model):
 
     def __str__(self):
         return f"{self.medicine} at {self.pharmacy}"
+
+
+class StockHistory(models.Model):
+    class Action(models.TextChoices):
+        CREATED = "created", "Created"
+        UPDATED = "updated", "Updated"
+        DELETED = "deleted", "Deleted"
+        RESERVED = "reserved", "Reserved"
+        RELEASED = "released", "Reservation released"
+        IMPORTED = "imported", "CSV imported"
+
+    stock = models.ForeignKey(Stock, null=True, blank=True, on_delete=models.SET_NULL, related_name="history")
+    pharmacy = models.ForeignKey(Pharmacy, null=True, blank=True, on_delete=models.SET_NULL, related_name="stock_history")
+    medicine = models.ForeignKey(Medicine, null=True, blank=True, on_delete=models.SET_NULL, related_name="stock_history")
+    pharmacy_name = models.CharField(max_length=150)
+    medicine_name = models.CharField(max_length=150)
+    medicine_strength = models.CharField(max_length=80)
+    action = models.CharField(max_length=16, choices=Action.choices)
+    quantity_after = models.PositiveIntegerField()
+    price_after = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="pillpoint_stock_changes")
+    recorded_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-recorded_at", "-id"]
+
+    def __str__(self):
+        return f"{self.action}: {self.medicine_name} at {self.pharmacy_name}"
 
 
 class Reservation(models.Model):

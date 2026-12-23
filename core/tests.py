@@ -4,7 +4,7 @@ from django.core.management import call_command
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
-from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock
+from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock, StockHistory
 
 
 class PillPointApiTests(APITestCase):
@@ -49,6 +49,10 @@ class PillPointApiTests(APITestCase):
         self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
         response = self.client.patch(f"/api/stock/{self.stock.id}/", {"quantity": 7}, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        history = StockHistory.objects.filter(stock=self.stock).latest("recorded_at")
+        self.assertEqual(history.action, StockHistory.Action.UPDATED)
+        self.assertEqual(history.quantity_after, 7)
+        self.assertEqual(history.actor, self.owner)
         self.assertEqual(self.client.delete(f"/api/stock/{self.stock.id}/").status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(self.client.get("/api/stock/9999/").status_code, status.HTTP_404_NOT_FOUND)
 
@@ -97,6 +101,16 @@ class PillPointApiTests(APITestCase):
         self.assertGreater(response.data[1]["distance_km"], 0)
         invalid = self.client.get("/api/search/?medicine=para&sort=distance&latitude=100&longitude=39")
         self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_old_stock_is_marked_stale_and_history_is_private_to_its_pharmacy(self):
+        Stock.objects.filter(pk=self.stock.pk).update(last_confirmed_at=timezone.now() - timedelta(days=8))
+        response = self.client.get("/api/search/?medicine=para")
+        self.assertTrue(response.data[0]["stock_is_stale"])
+        self.client.force_authenticate(user=self.owner)
+        private_history = self.client.get("/api/my-stock-history/")
+        self.assertEqual(private_history.status_code, status.HTTP_200_OK)
+        self.client.force_authenticate(user=self.other_owner)
+        self.assertEqual(self.client.get("/api/my-stock-history/").data, [])
 
     def test_search_autocomplete_fuzzy_typo_price_and_open_now_filters(self):
         suggestions = self.client.get("/api/search/suggestions/?q=para")
@@ -212,6 +226,7 @@ class PillPointApiTests(APITestCase):
         self.assertEqual(public_status.data["status"], "expired")
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, 12)
+        self.assertTrue(StockHistory.objects.filter(stock=self.stock, action=StockHistory.Action.RELEASED).exists())
         self.client.get("/api/reservations/")
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, 12)
