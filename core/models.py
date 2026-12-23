@@ -1,5 +1,5 @@
 from decimal import Decimal
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.conf import settings
 
@@ -10,6 +10,8 @@ class Pharmacy(models.Model):
     address = models.CharField(max_length=255)
     phone = models.CharField(max_length=30)
     owner = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="pharmacy")
+    latitude = models.FloatField(null=True, blank=True, validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitude = models.FloatField(null=True, blank=True, validators=[MinValueValidator(-180), MaxValueValidator(180)])
 
     def __str__(self):
         return f"{self.name} ({self.city})"

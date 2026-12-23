@@ -10,8 +10,8 @@ class PillPointApiTests(APITestCase):
         self.owner = User.objects.create_user(username="pharmacy-a", password="demo-pass-123")
         self.other_owner = User.objects.create_user(username="pharmacy-b", password="demo-pass-456")
         self.admin = User.objects.create_superuser(username="admin", password="admin-pass-123", email="admin@example.test")
-        self.pharmacy = Pharmacy.objects.create(name="Addis Care", city="Addis Ababa", address="Bole", phone="0911000000", owner=self.owner)
-        self.other_pharmacy = Pharmacy.objects.create(name="Hope Pharmacy", city="Adama", address="Main Road", phone="0911222333", owner=self.other_owner)
+        self.pharmacy = Pharmacy.objects.create(name="Addis Care", city="Addis Ababa", address="Bole", phone="0911000000", owner=self.owner, latitude=9.03, longitude=38.74)
+        self.other_pharmacy = Pharmacy.objects.create(name="Hope Pharmacy", city="Adama", address="Main Road", phone="0911222333", owner=self.other_owner, latitude=8.55, longitude=39.27)
         self.medicine = Medicine.objects.create(name="Paracetamol", strength="500 mg", description="Pain relief")
         self.stock = Stock.objects.create(pharmacy=self.pharmacy, medicine=self.medicine, quantity=12, price="25.50")
         self.other_stock = Stock.objects.create(pharmacy=self.other_pharmacy, medicine=self.medicine, quantity=5, price="30.00")
@@ -85,3 +85,12 @@ class PillPointApiTests(APITestCase):
         response = self.client.get("/api/my-pharmacy/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], self.pharmacy.id)
+
+    def test_distance_search_orders_by_haversine_and_requires_valid_coordinates(self):
+        response = self.client.get("/api/search/?medicine=para&sort=distance&latitude=8.55&longitude=39.27")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data[0]["pharmacy"], self.other_pharmacy.id)
+        self.assertEqual(response.data[0]["distance_km"], 0.0)
+        self.assertGreater(response.data[1]["distance_km"], 0)
+        invalid = self.client.get("/api/search/?medicine=para&sort=distance&latitude=100&longitude=39")
+        self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)

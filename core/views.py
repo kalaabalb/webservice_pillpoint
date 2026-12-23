@@ -1,3 +1,4 @@
+import math
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from rest_framework import permissions, serializers, status, viewsets
@@ -106,6 +107,30 @@ def search_medicines(request):
     if city:
         matches = matches.filter(pharmacy__city__icontains=city)
     direction = request.query_params.get("sort", "price")
+    matches = matches.select_related("pharmacy", "medicine")
+    if direction in ("distance", "near"):
+        try:
+            latitude = float(request.query_params["latitude"])
+            longitude = float(request.query_params["longitude"])
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            return Response({"location": ["Valid latitude and longitude are required for distance sorting."]}, status=status.HTTP_400_BAD_REQUEST)
+
+        def distance_km(row):
+            if row.pharmacy.latitude is None or row.pharmacy.longitude is None:
+                return float("inf")
+            lat1, lon1, lat2, lon2 = map(math.radians, (latitude, longitude, row.pharmacy.latitude, row.pharmacy.longitude))
+            lat_delta, lon_delta = lat2 - lat1, lon2 - lon1
+            value = math.sin(lat_delta / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(lon_delta / 2) ** 2
+            return 6371 * 2 * math.asin(math.sqrt(value))
+
+        rows = list(matches.order_by("price", "id"))
+        rows.sort(key=lambda row: (distance_km(row), row.id))
+        results = StockSerializer(rows, many=True).data
+        for row, result in zip(rows, results):
+            distance = distance_km(row)
+            result["distance_km"] = round(distance, 1) if math.isfinite(distance) else None
+        return Response(results)
     ordering = "-price" if direction == "-price" else "price"
-    matches = matches.select_related("pharmacy", "medicine").order_by(ordering, "id")
-    return Response(StockSerializer(matches, many=True).data)
+    return Response(StockSerializer(matches.order_by(ordering, "id"), many=True).data)
