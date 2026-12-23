@@ -66,4 +66,8 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Public medicine availability search and pharmacy-owned stock management for the PillPoint university project.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "ReservationStatusEnum": "core.models.Reservation.Status",
+        "ReservationActionStatusEnum": [("confirmed", "confirmed"), ("rejected", "rejected"), ("completed", "completed")],
+    },
 }
