@@ -1,4 +1,5 @@
 const API_BASE = 'http://127.0.0.1:8000/api/v1';
+const t = (key, values) => window.pillpointTranslate ? window.pillpointTranslate(key, values) : key;
 const token = sessionStorage.getItem('pillpointToken');
 if (!token) window.location.replace('login.html');
 const headers = {'Content-Type': 'application/json', Authorization: `Token ${token}`};
@@ -41,24 +42,24 @@ function renderInventory() {
     const quantity = document.createElement('td');
     const badge = document.createElement('span');
     badge.className = `qty-pill${row.quantity <= 5 ? ' low' : ''}`;
-    badge.textContent = row.quantity === 0 ? 'Out of stock' : `${row.quantity} available`;
+    badge.textContent = row.quantity === 0 ? t('dashboard.out') : t('dashboard.available', {n: row.quantity});
     quantity.append(badge);
     const price = document.createElement('td'); price.textContent = `${Number(row.price).toFixed(2)} ETB`;
     const updated = document.createElement('td'); updated.textContent = new Date(row.last_confirmed_at).toLocaleString();
     if (row.stock_is_stale) updated.className = 'stale-text';
     const action = document.createElement('td');
-    const button = document.createElement('button'); button.className = 'table-action'; button.textContent = 'Update';
+    const button = document.createElement('button'); button.className = 'table-action'; button.textContent = t('dashboard.update');
     button.addEventListener('click', () => openStockModal(row));
-    const remove = document.createElement('button'); remove.className = 'table-action table-delete'; remove.textContent = 'Remove';
+    const remove = document.createElement('button'); remove.className = 'table-action table-delete'; remove.textContent = t('dashboard.remove');
     remove.addEventListener('click', () => {
       action.replaceChildren();
-      const prompt = document.createElement('span'); prompt.className = 'remove-prompt'; prompt.textContent = 'Remove this listing? ';
-      const cancel = document.createElement('button'); cancel.className = 'table-action'; cancel.textContent = 'Keep'; cancel.addEventListener('click', () => {action.replaceChildren(button, remove);});
-      const confirm = document.createElement('button'); confirm.className = 'table-action table-delete'; confirm.textContent = 'Remove';
+      const prompt = document.createElement('span'); prompt.className = 'remove-prompt'; prompt.textContent = t('dashboard.removePrompt') + ' ';
+      const cancel = document.createElement('button'); cancel.className = 'table-action'; cancel.textContent = t('dashboard.keep'); cancel.addEventListener('click', () => {action.replaceChildren(button, remove);});
+      const confirm = document.createElement('button'); confirm.className = 'table-action table-delete'; confirm.textContent = t('dashboard.remove');
       confirm.addEventListener('click', async () => {
-        confirm.disabled = true; confirm.textContent = 'Removing…';
+        confirm.disabled = true; confirm.textContent = t('dashboard.removing');
         try {await api(`/stock/${row.id}/`, {method: 'DELETE'}); await loadDashboard();}
-        catch (error) {showMessage(`Could not remove this stock record. ${error.message}`, true); action.replaceChildren(button, remove);}
+        catch (error) {showMessage(t('dashboard.removeError', {error: error.message}), true); action.replaceChildren(button, remove);}
       });
       action.append(prompt, cancel, confirm);
     });
@@ -71,12 +72,12 @@ function renderInventory() {
   document.getElementById('available-count').textContent = activeRows.length;
   document.getElementById('low-count').textContent = lowRows.length;
   document.getElementById('low-stock-banner').classList.toggle('hidden', lowRows.length === 0);
-  document.getElementById('low-stock-text').textContent = lowRows.length ? `${lowRows.map(row => `${row.medicine_name} (${row.quantity} left)`).join(', ')}.` : '';
+  document.getElementById('low-stock-text').textContent = lowRows.length ? t('dashboard.lowList', {items: lowRows.map(row => t('dashboard.lowItem', {name: row.medicine_name, n: row.quantity})).join(', ')}) : '';
   const staleRows = stockRows.filter(row => row.stock_is_stale);
   document.getElementById('stale-stock-banner').classList.toggle('hidden', staleRows.length === 0);
-  document.getElementById('stale-stock-text').textContent = staleRows.length ? `${staleRows.map(row => row.medicine_name).join(', ')} need a fresh confirmation.` : '';
+  document.getElementById('stale-stock-text').textContent = staleRows.length ? t('dashboard.staleList', {items: staleRows.map(row => row.medicine_name).join(', ')}) : '';
   document.getElementById('inventory-empty').classList.toggle('hidden', stockRows.length !== 0);
-  if (filter && visibleRows.length === 0) showMessage('No medicines match that filter.');
+  if (filter && visibleRows.length === 0) showMessage(t('dashboard.filterEmpty'));
   else document.getElementById('dashboard-message').className = 'state-card hidden';
   renderChart();
 }
@@ -85,7 +86,7 @@ function renderChart() {
   const chart = document.getElementById('stock-chart');
   chart.replaceChildren();
   const rows = [...stockRows].sort((a, b) => b.quantity - a.quantity).slice(0, 6);
-  if (!rows.length) {chart.textContent = 'Add stock to see the quantity chart.'; return;}
+  if (!rows.length) {chart.textContent = t('dashboard.chartEmpty'); return;}
   const maximum = Math.max(...rows.map(row => row.quantity), 1);
   for (const row of rows) {
     const line = document.createElement('div'); line.className = 'chart-line';
@@ -102,11 +103,11 @@ function showImportResults(result) {
   const box = document.getElementById('import-feedback');
   box.replaceChildren();
   const summary = document.createElement('strong');
-  summary.textContent = `Import complete: ${result.created} created, ${result.updated} updated, ${result.errors.length} row error${result.errors.length === 1 ? '' : 's'}.`;
+  summary.textContent = t('dashboard.importComplete', {created: result.created, updated: result.updated, count: result.errors.length});
   box.append(summary);
   if (result.errors.length) {
     const list = document.createElement('ul');
-    result.errors.forEach(error => {const item = document.createElement('li'); item.textContent = `Row ${error.line}: ${error.message}`; list.append(item);});
+    result.errors.forEach(error => {const item = document.createElement('li'); item.textContent = t('dashboard.csvRow', {line: error.line, message: error.message}); list.append(item);});
     box.append(list);
   }
   box.classList.remove('hidden');
@@ -117,11 +118,11 @@ function renderHistory() {
   const message = document.getElementById('history-message');
   target.replaceChildren();
   message.className = historyRows.length ? 'state-card hidden' : 'state-card';
-  message.textContent = historyRows.length ? '' : 'No stock changes have been recorded yet.';
+  message.textContent = historyRows.length ? '' : t('dashboard.historyEmpty');
   for (const row of historyRows) {
     const entry = document.createElement('article'); entry.className = 'history-entry';
     const action = document.createElement('strong'); action.textContent = `${row.action_label}: ${row.medicine_name} ${row.medicine_strength}`;
-    const quantity = document.createElement('span'); quantity.textContent = `${row.quantity_after} in stock`;
+    const quantity = document.createElement('span'); quantity.textContent = t('dashboard.inStock', {n: row.quantity_after});
     const time = document.createElement('time'); time.dateTime = row.recorded_at; time.textContent = new Date(row.recorded_at).toLocaleString();
     entry.append(action, quantity, time);
     target.append(entry);
@@ -132,27 +133,27 @@ function renderReservations() {
   const target = document.getElementById('reservation-list');
   const message = document.getElementById('reservation-message');
   target.replaceChildren();
-  document.getElementById('reservation-count').textContent = `${reservationRows.length} REQUEST${reservationRows.length === 1 ? '' : 'S'}`;
+  document.getElementById('reservation-count').textContent = reservationRows.length === 1 ? t('dashboard.request', {n: reservationRows.length}) : t('dashboard.requests', {n: reservationRows.length});
   message.className = reservationRows.length ? 'state-card hidden' : 'state-card';
-  message.textContent = reservationRows.length ? '' : 'No pickup requests yet. New patient requests will appear here.';
+  message.textContent = reservationRows.length ? '' : t('dashboard.pickupsEmpty');
   for (const row of reservationRows) {
     const card = document.createElement('article'); card.className = 'reservation-card';
     const heading = document.createElement('div'); heading.className = 'reservation-card-heading';
     const medicine = document.createElement('h3'); medicine.textContent = `${row.medicine_name} ${row.medicine_strength}`;
-    const status = document.createElement('span'); status.className = `reservation-status status-${row.status}`; status.textContent = row.status;
+    const status = document.createElement('span'); status.className = `reservation-status status-${row.status}`; status.textContent = t(`dashboard.status.${row.status}`);
     heading.append(medicine, status);
-    const patient = document.createElement('p'); patient.className = 'reservation-patient'; patient.textContent = `${row.patient_name} · ${row.patient_phone} · Quantity ${row.quantity}`;
-    const code = document.createElement('p'); code.className = 'reservation-code'; code.textContent = `Pickup code ${row.pickup_code}`;
-    const expiry = document.createElement('p'); expiry.className = 'reservation-expiry'; expiry.textContent = `Expires ${new Date(row.expires_at).toLocaleString()}`;
+    const patient = document.createElement('p'); patient.className = 'reservation-patient'; patient.textContent = `${row.patient_name} · ${row.patient_phone} · ${t('dashboard.quantity', {n: row.quantity})}`;
+    const code = document.createElement('p'); code.className = 'reservation-code'; code.textContent = t('dashboard.pickupCode', {code: row.pickup_code});
+    const expiry = document.createElement('p'); expiry.className = 'reservation-expiry'; expiry.textContent = t('dashboard.expires', {time: new Date(row.expires_at).toLocaleString()});
     card.append(heading, patient, code, expiry);
     const actions = document.createElement('div'); actions.className = 'reservation-actions';
-    const next = row.status === 'pending' ? [['confirmed', 'Confirm'], ['rejected', 'Reject']] : row.status === 'confirmed' ? [['completed', 'Mark picked up']] : [];
+    const next = row.status === 'pending' ? [['confirmed', t('dashboard.confirm')], ['rejected', t('dashboard.reject')]] : row.status === 'confirmed' ? [['completed', t('dashboard.complete')]] : [];
     for (const [value, label] of next) {
       const action = document.createElement('button'); action.type = 'button'; action.className = value === 'rejected' ? 'button button-light action-reject' : 'button button-primary'; action.textContent = label;
       action.addEventListener('click', async () => {
-        action.disabled = true; action.textContent = 'Saving…';
+        action.disabled = true; action.textContent = t('dashboard.saving');
         try {await api(`/my-reservations/${row.id}/`, {method: 'PATCH', body: JSON.stringify({status: value})}); await loadDashboard();}
-        catch (error) {showMessage(`Could not update the pickup request. ${error.message}`, true); action.disabled = false; action.textContent = label;}
+        catch (error) {showMessage(t('dashboard.saveError', {error: error.message}), true); action.disabled = false; action.textContent = label;}
       });
       actions.append(action);
     }
@@ -167,7 +168,7 @@ function openStockModal(row = null) {
   const select = form.elements.medicine;
   select.replaceChildren();
   medicineRows.forEach(medicine => select.add(new Option(`${medicine.name} ${medicine.strength}`, medicine.id)));
-  document.getElementById('modal-title').textContent = row ? `Update ${row.medicine_name}` : 'Add medicine';
+  document.getElementById('modal-title').textContent = row ? t('dashboard.updateMedicine', {medicine: row.medicine_name}) : t('dashboard.addMedicine');
   if (row) {select.value = row.medicine; form.elements.quantity.value = row.quantity; form.elements.price.value = row.price;}
   else form.reset();
   document.getElementById('stock-error').textContent = '';
@@ -176,7 +177,7 @@ function openStockModal(row = null) {
 }
 
 async function loadDashboard() {
-  showMessage('Loading your pharmacy stock…');
+  showMessage(t('dashboard.loading'));
   try {
     [pharmacy, medicineRows, stockRows, reservationRows, historyRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/'), api('/my-reservations/'), api('/my-stock-history/')]);
     document.getElementById('pharmacy-title').textContent = pharmacy.name;
@@ -184,7 +185,7 @@ async function loadDashboard() {
     renderInventory();
     renderReservations();
     renderHistory();
-  } catch (error) {showMessage(`We could not load your pharmacy dashboard. ${error.message}`, true);}
+  } catch (error) {showMessage(t('dashboard.loadError', {error: error.message}), true);}
 }
 
 document.getElementById('logout-button').addEventListener('click', () => {sessionStorage.removeItem('pillpointToken'); window.location.href = 'login.html';});
@@ -194,14 +195,14 @@ document.getElementById('csv-import').addEventListener('change', async event => 
   const file = event.currentTarget.files?.[0];
   if (!file) return;
   const feedback = document.getElementById('import-feedback');
-  feedback.textContent = 'Importing CSV…'; feedback.className = 'import-feedback';
+  feedback.textContent = t('dashboard.importing'); feedback.className = 'import-feedback';
   const form = new FormData(); form.append('file', file);
   try {
     const result = await api('/stock/import/', {method: 'POST', body: form});
     showImportResults(result);
     await loadDashboard();
   } catch (error) {
-    feedback.textContent = `CSV import failed. ${error.message}`; feedback.className = 'import-feedback error';
+    feedback.textContent = t('dashboard.importError', {error: error.message}); feedback.className = 'import-feedback error';
   } finally {event.currentTarget.value = '';}
 });
 document.getElementById('close-modal').addEventListener('click', () => document.getElementById('stock-modal').classList.add('hidden'));
@@ -213,13 +214,13 @@ document.getElementById('stock-form').addEventListener('submit', async event => 
   const form = event.currentTarget;
   const payload = {medicine: Number(form.elements.medicine.value), quantity: Number(form.elements.quantity.value), price: form.elements.price.value};
   const path = editingStock ? `/stock/${editingStock.id}/` : '/stock/';
-  const save = event.submitter; save.disabled = true; save.textContent = 'Saving…';
+  const save = event.submitter; save.disabled = true; save.textContent = t('dashboard.saving');
   try {
     await api(path, {method: editingStock ? 'PATCH' : 'POST', body: JSON.stringify(payload)});
     document.getElementById('stock-modal').classList.add('hidden');
     await loadDashboard();
   } catch (error) {document.getElementById('stock-error').textContent = error.message;}
-  finally {save.disabled = false; save.textContent = 'Save stock';}
+  finally {save.disabled = false; save.textContent = t('dashboard.save');}
 });
 
 loadDashboard();

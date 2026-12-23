@@ -2,10 +2,13 @@
 
 ## Automated checks actually run
 
+For a fresh clone, export the local settings required by the secure defaults first (example: `export DJANGO_SECRET_KEY=local-only-replace-me` and `export DJANGO_DEBUG=true`), then run the listed Django commands.
+
 - `.venv/bin/python manage.py check` — passed.
 - `.venv/bin/python manage.py test core` — 20 passed (including SQLite race, repeated phone-limit and protected-delete regressions).
 - `.venv/bin/python manage.py spectacular --validate --file /tmp/pillpoint-v1.yaml` — passed without schema validation errors.
 - `node --check` on `client/assets/i18n.js`, `search.js`, `dashboard.js`, and `login.js` — passed.
+- `node --test client/tests/language.test.cjs` — 2 passed; checks all HTML/script translation keys exist in English and Amharic.
 - `git diff --check` — passed.
 
 The Docker image and GitHub Actions workflow were added but not run locally. This is not a claim that the CI workflow has run remotely.
@@ -46,3 +49,10 @@ The phone cap is a simple identifier-based guard. The app does not verify phone 
 ## Captured demo screenshots
 
 The four requested screenshots are included in `docs/screenshots/` and embedded in `docs/report-draft.md`: search results with loaded map tiles, a generated pickup code, the seeded pharmacy dashboard and the real dashboard CSV row-error response.
+
+
+## Phase 2 regression checks
+
+- The reservation endpoint's scoped DRF throttle defaults to 10 POSTs/hour per source IP. Its test rotates phone values, accepts ten one-pack requests, then returns 429 for request eleven without overselling. This is an in-process throttle and does not verify identity or coordinate across multiple server processes.
+- Settings tests verify `DEBUG=False` refuses to start without `DJANGO_SECRET_KEY`, and that a supplied key starts in non-debug mode. The local README commands explicitly set a development-only key and `DJANGO_DEBUG=true`.
+- The translation test checks every `data-i18n`, placeholder and aria label and each dynamic `t()` key in both language dictionaries. Browser checks at 390px verified Amharic placeholder, result/empty text and dashboard stock text with no horizontal overflow. The text still needs Amharic proofreading.

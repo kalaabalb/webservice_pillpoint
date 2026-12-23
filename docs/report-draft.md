@@ -39,7 +39,7 @@ The API is available under `/api/v1/` and legacy `/api/` aliases remain. Pharmac
 
 ## 9. Client and user workflows
 
-The public page supports search, filters, price/distance sorting, map results and pickup requests. The pharmacy dashboard shows stock, low-stock and old-confirmation warnings, recent history, pickup requests, a quantity chart and CSV import feedback. The English/Amharic switch is present; Amharic text is clearly marked for proofreading.
+The public page supports search, filters, price/distance sorting, map results and pickup requests. The pharmacy dashboard shows stock, low-stock and old-confirmation warnings, recent history, pickup requests, a quantity chart and CSV import feedback. The English/Amharic switch translates static and dynamic client copy; Amharic text is marked for proofreading and still needs a native-speaker review.
 
 ## 10. Security and data handling
 
@@ -47,7 +47,7 @@ Token authentication and pharmacy ownership checks protect staff workflows. Publ
 
 ## 11. Testing and results
 
-Ran `.venv/bin/python manage.py check` successfully. Ran `.venv/bin/python manage.py test core`: 20 tests passed, including the simultaneous SQLite reservation test. The race test also passed five consecutive isolated runs. Ran `.venv/bin/python manage.py spectacular --validate --file /tmp/pillpoint-final.yaml` without schema validation errors. Ran Node syntax checks for the client JavaScript files and `git diff --check`. Earlier browser work verified denied-geolocation fallback and exercised reservation ownership/lifecycle. This pass captured public landing desktop/mobile, login desktop, Bahir Dar results with loaded OSM tiles, a generated pickup code, a seeded pharmacy dashboard, and actual CSV row-level error feedback (images below). Docker and GitHub Actions were not run locally.
+Ran `.venv/bin/python manage.py check` successfully. Ran `.venv/bin/python manage.py test core`: 23 tests passed, including simultaneous SQLite reservations, reservation IP throttling and settings checks. The race test passed five consecutive isolated runs. Ran `.venv/bin/python manage.py spectacular --validate --file /tmp/pillpoint-final.yaml` without schema validation errors. Ran Node syntax checks and the two-test client translation key suite passed, as did `git diff --check`. Earlier browser work verified denied-geolocation fallback and exercised reservation ownership/lifecycle. This pass captured public landing desktop/mobile, login desktop, Bahir Dar results with loaded OSM tiles, a generated pickup code, a seeded pharmacy dashboard, and actual CSV row-level error feedback (images below). Docker and GitHub Actions were not run locally.
 
 ## 12. Conclusion and future work
 

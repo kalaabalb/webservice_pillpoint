@@ -1,8 +1,9 @@
 from datetime import time, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from django.core.cache import cache
 from django.db import close_old_connections, connection
-from django.test import TransactionTestCase
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -14,6 +15,7 @@ from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock, StockH
 
 class PillPointApiTests(APITestCase):
     def setUp(self):
+        cache.clear()
         User = get_user_model()
         self.owner = User.objects.create_user(username="pharmacy-a", password="demo-pass-123")
         self.other_owner = User.objects.create_user(username="pharmacy-b", password="demo-pass-456")
@@ -221,6 +223,17 @@ class PillPointApiTests(APITestCase):
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, 4)
 
+    def test_reservation_throttle_blocks_phone_rotation_from_one_ip(self):
+        cache.clear()
+        responses = [
+            self.create_reservation(quantity=1, phone=f"09000000{index:02}")
+            for index in range(11)
+        ]
+        self.assertEqual([response.status_code for response in responses], [201] * 10 + [429])
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 2)
+        cache.clear()
+
     def test_pharmacy_and_medicine_delete_with_reservations_return_clear_400(self):
         created = self.create_reservation(quantity=1)
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
@@ -290,6 +303,7 @@ class SQLiteConcurrentReservationTests(TransactionTestCase):
     reset_sequences = True
 
     def setUp(self):
+        cache.clear()
         self.pharmacy = Pharmacy.objects.create(name="Race Test Pharmacy", city="Adama", address="Test Road", phone="0900000000")
         self.medicine = Medicine.objects.create(name="Race Test Medicine", strength="1 pack")
         self.stock = Stock.objects.create(pharmacy=self.pharmacy, medicine=self.medicine, quantity=5, price="10.00")
@@ -317,3 +331,47 @@ class SQLiteConcurrentReservationTests(TransactionTestCase):
         self.assertCountEqual(statuses, [status.HTTP_201_CREATED, status.HTTP_409_CONFLICT])
         self.assertEqual(self.stock.quantity, 1)
         self.assertEqual(Reservation.objects.filter(stock=self.stock).count(), 1)
+
+
+class ProductionSettingsTests(SimpleTestCase):
+    def test_debug_off_requires_an_explicit_signing_secret(self):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        project_dir = Path(__file__).resolve().parent.parent
+        environment = os.environ.copy()
+        environment["DJANGO_DEBUG"] = "false"
+        environment.pop("DJANGO_SECRET_KEY", None)
+        result = subprocess.run(
+            [sys.executable, "manage.py", "check"],
+            cwd=project_dir,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Set DJANGO_SECRET_KEY", result.stderr)
+
+    def test_secret_and_debug_can_be_set_for_non_debug_mode(self):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        project_dir = Path(__file__).resolve().parent.parent
+        environment = os.environ.copy()
+        environment["DJANGO_DEBUG"] = "false"
+        environment["DJANGO_SECRET_KEY"] = "test-only-settings-secret"
+        result = subprocess.run(
+            [sys.executable, "manage.py", "shell", "-c", "from django.conf import settings; print(settings.DEBUG)"],
+            cwd=project_dir,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.rstrip().endswith("False"))

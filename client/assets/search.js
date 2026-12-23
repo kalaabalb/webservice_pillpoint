@@ -1,4 +1,5 @@
 const API_BASE = 'http://127.0.0.1:8000/api/v1';
+const t = (key, values) => window.pillpointTranslate ? window.pillpointTranslate(key, values) : key;
 const searchForm = document.getElementById('search-form');
 const resultsSection = document.getElementById('results-section');
 const resultsList = document.getElementById('results-list');
@@ -20,17 +21,17 @@ async function api(path, options = {}) {
 
 function relativeTime(value) {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
-  if (minutes < 1) return 'Updated just now';
-  if (minutes < 60) return `Updated ${minutes} min ago`;
+  if (minutes < 1) return t('time.now');
+  if (minutes < 60) return t('time.minutes', {n: minutes});
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Updated ${hours} hr ago`;
-  return `Updated ${Math.floor(hours / 24)} days ago`;
+  if (hours < 24) return t('time.hours', {n: hours});
+  return t('time.days', {n: Math.floor(hours / 24)});
 }
 
 function renderResults(rows) {
   resultsList.replaceChildren();
   if (!rows.length) {
-    searchState.textContent = locationNotice || 'No in-stock matches yet. Try another medicine name or city.';
+    searchState.textContent = locationNotice || t('results.empty');
     searchState.className = 'state-card';
     updateMap([]);
     return;
@@ -51,7 +52,7 @@ function renderResults(rows) {
     price.className = 'result-price';
     price.textContent = `${Number(row.price).toFixed(2)} ETB`;
     const priceLabel = document.createElement('small');
-    priceLabel.textContent = 'per pack · listed price';
+    priceLabel.textContent = t('result.priceLabel');
     price.append(priceLabel);
     const location = document.createElement('div');
     location.className = 'result-location';
@@ -66,25 +67,25 @@ function renderResults(rows) {
     meta.className = 'result-meta';
     const stock = document.createElement('span');
     stock.className = 'stock-pill';
-    stock.textContent = row.quantity < 5 ? `LOW STOCK · ${row.quantity} left` : `IN STOCK · ${row.quantity} available`;
+    stock.textContent = row.quantity < 5 ? t('result.stockLow', {n: row.quantity}) : t('result.stockAvailable', {n: row.quantity});
     const updated = document.createElement('span');
     updated.className = 'result-time';
-    updated.textContent = `${row.stock_is_stale ? '⚠ Old confirmation · ' : 'Last confirmed '}${relativeTime(row.last_confirmed_at).replace('Updated ', '')}`;
+    updated.textContent = row.stock_is_stale ? t('result.old', {time: relativeTime(row.last_confirmed_at)}) : t('result.confirmed', {time: relativeTime(row.last_confirmed_at)});
     if (row.stock_is_stale) updated.classList.add('stale-text');
     const hours = document.createElement('span');
     hours.className = `hours-pill${row.pharmacy_open_now === true ? ' open' : row.pharmacy_open_now === false ? ' closed' : ''}`;
-    hours.textContent = row.pharmacy_open_now === true ? 'OPEN NOW' : row.pharmacy_open_now === false ? 'CLOSED' : 'HOURS UNKNOWN';
+    hours.textContent = row.pharmacy_open_now === true ? t('result.open') : row.pharmacy_open_now === false ? t('result.closed') : t('result.hoursUnknown');
     meta.append(stock, hours, updated);
     card.append(name, price, location, meta);
     const call = document.createElement('a');
     call.className = 'call-button';
     call.href = `tel:${encodeURIComponent(row.pharmacy_phone)}`;
-    call.textContent = `☎  Call pharmacy · ${row.pharmacy_phone}`;
+    call.textContent = t('result.call', {phone: row.pharmacy_phone});
     card.append(call);
     const reserve = document.createElement('button');
     reserve.className = 'reserve-button';
     reserve.type = 'button';
-    reserve.textContent = 'Reserve for pickup →';
+    reserve.textContent = t('result.reserve');
     reserve.addEventListener('click', () => openReservation(row));
     card.append(reserve);
     resultsList.append(card);
@@ -96,9 +97,8 @@ function renderResults(rows) {
 async function runSearch() {
   if (!lastSearch) return;
   const submitButton = searchForm.querySelector('button[type="submit"]');
-  const originalLabel = submitButton.textContent;
   submitButton.disabled = true;
-  submitButton.textContent = 'Searching…';
+  submitButton.textContent = t('search.searching');
   const params = new URLSearchParams({medicine: lastSearch.medicine});
   if (lastSearch.city) params.set('city', lastSearch.city);
   if (lastSearch.min_price) params.set('min_price', lastSearch.min_price);
@@ -112,14 +112,14 @@ async function runSearch() {
   }
   resultsSection.classList.remove('hidden');
   resultsList.replaceChildren();
-  searchState.textContent = 'Looking for available stock…';
+  searchState.textContent = t('search.loading');
   searchState.className = 'state-card';
-  document.getElementById('results-title').textContent = `Results for “${lastSearch.medicine}”`;
-  const filters = [lastSearch.city, lastSearch.min_price ? `from ${lastSearch.min_price} ETB` : '', lastSearch.max_price ? `up to ${lastSearch.max_price} ETB` : '', lastSearch.open_now ? 'open now' : ''].filter(Boolean);
-  document.getElementById('results-summary').textContent = `${filters.length ? `Filtered by ${filters.join(' · ')}` : 'Showing pharmacies across Ethiopia'}${ordering === 'distance' && userLocation ? ' · nearest first' : ''}`;
+  document.getElementById('results-title').textContent = t('search.title', {medicine: lastSearch.medicine});
+  const filters = [lastSearch.city, lastSearch.min_price ? t('search.filterMin', {value: lastSearch.min_price}) : '', lastSearch.max_price ? t('search.filterMax', {value: lastSearch.max_price}) : '', lastSearch.open_now ? t('search.filterOpen') : ''].filter(Boolean);
+  document.getElementById('results-summary').textContent = `${filters.length ? t('search.filtered', {filters: filters.join(' · ')}) : t('search.allCities')}${ordering === 'distance' && userLocation ? t('search.nearest') : ''}`;
   try { renderResults(await api(`/search/?${params}`)); }
-  catch (error) { searchState.textContent = `We couldn’t load medicine availability. Check your connection and try again. ${error.message}`; searchState.className = 'state-card error'; }
-  finally {submitButton.disabled = false; submitButton.textContent = originalLabel;}
+  catch (error) { searchState.textContent = `${t('search.error')} ${error.message}`; searchState.className = 'state-card error'; }
+  finally {submitButton.disabled = false; submitButton.textContent = t('search.button') + ' →';}
   resultsSection.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
@@ -165,12 +165,12 @@ document.getElementById('near-me-button').addEventListener('click', () => {
 
 function requestLocation(clearCity) {
   if (!navigator.geolocation) {
-    locationUnavailable('Location is not available in this browser. Showing the usual search results.');
+    locationUnavailable(t('location.unsupported'));
     return;
   }
   const button = document.getElementById('near-me-button');
   button.disabled = true;
-  button.textContent = 'Finding you…';
+  button.textContent = t('location.finding');
   navigator.geolocation.getCurrentPosition(position => {
     userLocation = {latitude: position.coords.latitude, longitude: position.coords.longitude};
     locationNotice = '';
@@ -180,10 +180,10 @@ function requestLocation(clearCity) {
       if (lastSearch) lastSearch.city = '';
     }
     button.disabled = false;
-    button.textContent = '◎ Near me';
+    button.textContent = t('location.near');
     runSearch();
   }, () => {
-    locationUnavailable('Location permission was not granted. Your search still works, sorted by price.');
+    locationUnavailable(t('location.denied'));
   }, {enableHighAccuracy: false, timeout: 9000, maximumAge: 300000});
 }
 
@@ -193,14 +193,14 @@ function locationUnavailable(message) {
   document.getElementById('sort-select').value = 'price';
   const button = document.getElementById('near-me-button');
   button.disabled = false;
-  button.textContent = '◎ Near me';
+  button.textContent = t('location.near');
   runSearch();
 }
 
 function updateMap(rows) {
   const status = document.getElementById('map-status');
   if (!window.L) {
-    status.textContent = 'The map tiles could not load. Search results are still available below.';
+    status.textContent = t('map.error');
     status.classList.remove('hidden');
     return;
   }
@@ -212,7 +212,7 @@ function updateMap(rows) {
   mapMarkers.clearLayers();
   const mappedRows = rows.filter(row => Number.isFinite(Number(row.pharmacy_latitude)) && Number.isFinite(Number(row.pharmacy_longitude)) && row.pharmacy_latitude !== null && row.pharmacy_longitude !== null);
   if (!mappedRows.length) {
-    status.textContent = 'Pharmacy locations are not available for these search results yet.';
+    status.textContent = t('map.noCoordinates');
     status.classList.remove('hidden');
     map.setView([9.03, 38.74], 11);
     setTimeout(() => map.invalidateSize(), 0);
@@ -233,8 +233,8 @@ function updateMap(rows) {
 
 function openReservation(row) {
   selectedStock = row;
-  document.getElementById('reservation-title').textContent = `Reserve ${row.medicine_name}`;
-  document.getElementById('reservation-pharmacy').textContent = `${row.pharmacy_name} · ${row.pharmacy_city} · ${Number(row.price).toFixed(2)} ETB per pack`;
+  document.getElementById('reservation-title').textContent = t('reserve.title', {medicine: row.medicine_name});
+  document.getElementById('reservation-pharmacy').textContent = t('reserve.pharmacy', {pharmacy: row.pharmacy_name, city: row.pharmacy_city, price: Number(row.price).toFixed(2)});
   document.getElementById('reservation-error').textContent = '';
   document.getElementById('reservation-success').classList.add('hidden');
   document.getElementById('reservation-form').classList.remove('hidden');
@@ -250,7 +250,7 @@ async function createReservation(event) {
   const error = document.getElementById('reservation-error');
   error.textContent = '';
   submit.disabled = true;
-  submit.textContent = 'Requesting…';
+  submit.textContent = t('reserve.requesting');
   try {
     const values = Object.fromEntries(new FormData(form));
     const reservation = await api('/reservations/', {method: 'POST', body: JSON.stringify({
@@ -261,14 +261,14 @@ async function createReservation(event) {
     })});
     form.classList.add('hidden');
     document.getElementById('pickup-code').textContent = reservation.pickup_code;
-    document.getElementById('pickup-expiry').textContent = `Request expires ${new Date(reservation.expires_at).toLocaleString()}. The pharmacy must confirm it.`;
+    document.getElementById('pickup-expiry').textContent = t('reserve.expiry', {time: new Date(reservation.expires_at).toLocaleString()});
     document.getElementById('reservation-success').classList.remove('hidden');
     lastSearch && runSearch();
   } catch (err) {
-    error.textContent = err.status === 409 ? 'There is not enough stock for that quantity. Please lower the quantity or call the pharmacy.' : `We could not request a pickup code. ${err.message}`;
+    error.textContent = err.status === 409 ? t('reserve.notEnough') : t('reserve.error', {error: err.message});
   } finally {
     submit.disabled = false;
-    submit.textContent = 'Request pickup code';
+    submit.textContent = t('reserve.submit');
   }
 }
 

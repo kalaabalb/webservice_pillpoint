@@ -6,7 +6,7 @@ The project uses Django, Django REST Framework, SQLite, django-cors-headers, and
 
 ## Local demo data and accounts
 
-Create repeatable sample records with:
+Complete the environment setup for your operating system first (the management commands need a secret when debug mode is off). Then create repeatable sample records with:
 
 ```bat
 python manage.py seed_demo
@@ -31,6 +31,8 @@ Open Command Prompt in the project folder (the folder containing `manage.py`):
 py -m venv venv
 venv\Scripts\activate
 python -m pip install -r requirements.txt
+set DJANGO_SECRET_KEY=local-only-replace-me
+set DJANGO_DEBUG=true
 python manage.py makemigrations core
 python manage.py migrate
 python manage.py seed_demo
@@ -81,6 +83,8 @@ A phone number can have at most 10 active packs reserved across the service at o
 
 Each stock record has a separate last-confirmed timestamp. Reservations and reservation releases appear in stock history but do not make an old pharmacy confirmation look fresh. Search cards and the pharmacy dashboard warn when stock was last confirmed more than seven days ago. The pharmacy history view includes up to 100 recent changes and is private to that pharmacy.
 
+Reservation POSTs are also limited by source IP to 10 per hour by default (`API_RESERVATION_RATE`), in addition to the active-pack cap per submitted phone. This uses DRF's in-process throttle cache and is an abuse speed bump, not identity verification or a distributed production limiter.
+
 The stock import accepts a multipart `file` upload (maximum 1 MB, 500 rows) with columns `medicine_name,strength,quantity,price`. Names and strengths must already exist in the medicine catalog. Valid rows are saved independently; the response reports created/updated counts and row-numbered errors, so one bad row does not discard other valid rows. Importing refreshes the stock confirmation time and writes a history entry.
 
 Example stock JSON input:
@@ -104,7 +108,7 @@ The SQLite database is `db.sqlite3`, created locally by migrations and excluded 
 
 ## Environment, Docker and CI
 
-Copy `.env.example` to `.env` and set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, CORS settings and throttle rates as needed. Django does not automatically read `.env`; export those variables in your shell or configure your environment to load the file. The Dockerfile builds an image and runs migrations, then starts Django’s development server for classroom use. Use a production server and HTTPS before public deployment. GitHub Actions is configured to run system checks and the core tests; this workflow was not run remotely as part of this report.
+Django defaults to `DEBUG=False` and refuses to start without `DJANGO_SECRET_KEY`. For local README commands, the Windows/Linux steps explicitly set a local-only key and `DJANGO_DEBUG=true`. For a non-debug run, provide a unique secret and keep `DJANGO_DEBUG=false`. Django does not automatically read `.env`; export variables in your shell. For Docker, pass a prepared environment file with `docker run --env-file .env ...`. The image starts the development server for classroom use; use a production server and HTTPS before public deployment. GitHub Actions is configured to run Django checks/tests and the Node translation-key test with an explicit test key; the remote workflow was not run in this review.
 
 Architecture, database and use-case diagrams, demo script and report draft are in `docs/`. `EXPLAIN.md` has simple explanations and likely oral questions.
 
@@ -117,6 +121,8 @@ From the project directory (the one containing `manage.py`):
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+export DJANGO_SECRET_KEY=local-only-replace-me
+export DJANGO_DEBUG=true
 python manage.py migrate
 python manage.py seed_demo
 python manage.py test core

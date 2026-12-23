@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -244,8 +245,10 @@ def new_pickup_code():
 
 class ReservationCreateView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "reservation"
 
-    @extend_schema(request=ReservationCreateSerializer, responses={201: PublicReservationSerializer, 400: OpenApiResponse(description="Reservation details are invalid."), 409: OpenApiResponse(description="There is not enough stock for this reservation.")})
+    @extend_schema(request=ReservationCreateSerializer, responses={201: PublicReservationSerializer, 400: OpenApiResponse(description="Reservation details are invalid."), 409: OpenApiResponse(description="There is not enough stock for this reservation."), 429: OpenApiResponse(description="Reservation request rate or active phone quantity limit was exceeded.")})
     def post(self, request):
         reservation = None
         for attempt in range(8):

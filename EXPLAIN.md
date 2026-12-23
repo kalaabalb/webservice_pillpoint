@@ -24,7 +24,7 @@ PillPoint helps a person find a medicine listed by a nearby pharmacy. It is a un
 
 **Why store a pickup code?** It lets the patient refer to a request without an account. The public lookup only returns safe status details; patient name and phone are returned only in the pharmacy's protected queue.
 
-**Can one phone reserve repeatedly?** There is a configurable cap of ten active packs per submitted phone number. This is a simple abuse limit. The project does not verify phone ownership, so people can evade it by using another number.
+**Can one phone reserve repeatedly?** There is a configurable cap of ten active packs per submitted phone number, plus a 10-request/hour IP throttle. This is a simple abuse speed limit. The project does not verify phone ownership, and an IP throttle is not strong identity proof.
 
 **What happens when a reservation expires?** The expiry service marks pending/confirmed due reservations expired and returns their reserved quantity. It is run by relevant API activity; this is not a background scheduler.
 
