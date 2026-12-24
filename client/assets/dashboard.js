@@ -25,7 +25,7 @@ async function api(path, options = {}) {
 function showMessage(message, error = false) {
   const box = document.getElementById('dashboard-message');
   box.textContent = message;
-  box.className = `state-card${error ? ' error' : ''}`;
+  box.className = `state-card${error ? ' error' : ''}${!error && message === t('dashboard.loading') ? ' loading' : ''}`;
 }
 
 function renderInventory() {
@@ -110,6 +110,7 @@ function showImportResults(result) {
     result.errors.forEach(error => {const item = document.createElement('li'); item.textContent = t('dashboard.csvRow', {line: error.line, message: error.message}); list.append(item);});
     box.append(list);
   }
+  box.classList.toggle('partial', result.errors.length > 0);
   box.classList.remove('hidden');
 }
 

@@ -28,6 +28,21 @@ function relativeTime(value) {
   return t('time.days', {n: Math.floor(hours / 24)});
 }
 
+function showSearchSkeletons() {
+  const cards = Array.from({length: 3}, () => {
+    const card = document.createElement('div');
+    card.className = 'result-skeleton';
+    card.setAttribute('aria-hidden', 'true');
+    for (const className of ['skeleton-title', 'skeleton-line', 'skeleton-line short', 'skeleton-meta', 'skeleton-action']) {
+      const line = document.createElement('span');
+      line.className = className;
+      card.append(line);
+    }
+    return card;
+  });
+  resultsList.replaceChildren(...cards);
+}
+
 function renderResults(rows) {
   resultsList.replaceChildren();
   if (!rows.length) {
@@ -40,6 +55,11 @@ function renderResults(rows) {
   for (const row of rows) {
     const card = document.createElement('article');
     card.className = 'result-card';
+    card.dataset.stockId = row.id;
+    card.addEventListener('pointerenter', () => highlightMapMarker(row.id, true));
+    card.addEventListener('pointerleave', () => highlightMapMarker(row.id, false));
+    card.addEventListener('focusin', () => highlightMapMarker(row.id, true));
+    card.addEventListener('focusout', () => highlightMapMarker(row.id, false));
     const name = document.createElement('div');
     const title = document.createElement('h3');
     title.className = 'result-medicine';
@@ -111,9 +131,9 @@ async function runSearch() {
     params.set('longitude', userLocation.longitude);
   }
   resultsSection.classList.remove('hidden');
-  resultsList.replaceChildren();
+  showSearchSkeletons();
   searchState.textContent = t('search.loading');
-  searchState.className = 'state-card';
+  searchState.className = 'state-card loading';
   document.getElementById('results-title').textContent = t('search.title', {medicine: lastSearch.medicine});
   const filters = [lastSearch.city, lastSearch.min_price ? t('search.filterMin', {value: lastSearch.min_price}) : '', lastSearch.max_price ? t('search.filterMax', {value: lastSearch.max_price}) : '', lastSearch.open_now ? t('search.filterOpen') : ''].filter(Boolean);
   document.getElementById('results-summary').textContent = `${filters.length ? t('search.filtered', {filters: filters.join(' · ')}) : t('search.allCities')}${ordering === 'distance' && userLocation ? t('search.nearest') : ''}`;
@@ -197,6 +217,13 @@ function locationUnavailable(message) {
   runSearch();
 }
 
+function highlightMapMarker(stockId, active) {
+  if (!mapMarkers) return;
+  mapMarkers.eachLayer(marker => {
+    if (String(marker.options.stockId) === String(stockId)) marker.setStyle({radius: active ? 11 : 8, fillColor: active ? '#d49b2c' : '#176b5b'});
+  });
+}
+
 function updateMap(rows) {
   const status = document.getElementById('map-status');
   if (!window.L) {
@@ -220,7 +247,12 @@ function updateMap(rows) {
   }
   status.classList.add('hidden');
   for (const row of mappedRows) {
-    const marker = L.circleMarker([row.pharmacy_latitude, row.pharmacy_longitude], {radius: 8, color: '#fff', weight: 3, fillColor: '#0c7666', fillOpacity: 1});
+    const marker = L.circleMarker([row.pharmacy_latitude, row.pharmacy_longitude], {radius: 8, color: '#fff', weight: 3, fillColor: '#176b5b', fillOpacity: 1, keyboard: true, alt: `${row.pharmacy_name}, ${row.price} ETB`});
+    marker.options.stockId = row.id;
+    marker.on('mouseover', () => {document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.add('is-linked'); marker.setStyle({radius: 11, fillColor: '#d49b2c'}); marker.openPopup();});
+    marker.on('mouseout', () => {document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.remove('is-linked'); marker.setStyle({radius: 8, fillColor: '#176b5b'});});
+    marker.on('focus', () => document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.add('is-linked'));
+    marker.on('blur', () => document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.remove('is-linked'));
     const popup = document.createElement('div');
     const title = document.createElement('strong'); title.textContent = row.pharmacy_name;
     const detail = document.createElement('div'); detail.textContent = `${row.pharmacy_address}, ${row.pharmacy_city} · ${row.price} ETB`;
