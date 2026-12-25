@@ -11,6 +11,7 @@ let mapMarkers = null;
 let locationNotice = '';
 let selectedStock = null;
 let suggestionTimer = null;
+let openingScheduleByPharmacy = new Map();
 
 async function api(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {headers: {'Content-Type': 'application/json'}, ...options});
@@ -45,6 +46,15 @@ function showSearchSkeletons() {
 
 function renderResults(rows) {
   resultsList.replaceChildren();
+  const medicineVariants = new Set(rows.map(row => `${row.medicine_name}\u0000${row.medicine_strength}`));
+  const mixedMedicines = medicineVariants.size > 1;
+  if (rows.length) {
+    const first = rows[0];
+    document.getElementById('results-title').textContent = mixedMedicines
+      ? t('search.title', {medicine: lastSearch?.medicine || first.medicine_name})
+      : `${first.medicine_name} · ${first.medicine_strength}`;
+  }
+  const cheapestPrice = rows.length ? Math.min(...rows.map(row => Number(row.price))) : null;
   if (!rows.length) {
     searchState.textContent = locationNotice || t('results.empty');
     searchState.className = 'state-card';
@@ -62,25 +72,34 @@ function renderResults(rows) {
     card.addEventListener('focusout', () => highlightMapMarker(row.id, false));
     const name = document.createElement('div');
     const title = document.createElement('h3');
-    title.className = 'result-medicine';
-    title.textContent = row.medicine_name;
-    const strength = document.createElement('div');
-    strength.className = 'result-strength';
-    strength.textContent = row.medicine_strength;
-    name.append(title, strength);
+    title.className = 'result-pharmacy';
+    title.textContent = row.pharmacy_name;
+    name.append(title);
+    if (mixedMedicines) {
+      const medicine = document.createElement('div');
+      medicine.className = 'result-medicine';
+      medicine.textContent = `${row.medicine_name} · ${row.medicine_strength}`;
+      name.append(medicine);
+    }
     const price = document.createElement('div');
     price.className = 'result-price';
     price.textContent = `${Number(row.price).toFixed(2)} ETB`;
     const priceLabel = document.createElement('small');
     priceLabel.textContent = t('result.priceLabel');
     price.append(priceLabel);
+    if (Number(row.price) === cheapestPrice) {
+      const cheapest = document.createElement('span');
+      cheapest.className = 'cheapest-badge';
+      cheapest.textContent = t('result.cheapest');
+      price.append(cheapest);
+    }
     const location = document.createElement('div');
     location.className = 'result-location';
     const pin = document.createElement('span');
     pin.className = 'pin';
     pin.textContent = '⌖';
     const address = document.createElement('span');
-    address.textContent = `${row.pharmacy_name} · ${row.pharmacy_address}, ${row.pharmacy_city}`;
+    address.textContent = `${row.pharmacy_address}, ${row.pharmacy_city}`;
     if (Number.isFinite(row.distance_km)) address.textContent += ` · ${row.distance_km} km away`;
     location.append(pin, address);
     const meta = document.createElement('div');
@@ -96,6 +115,15 @@ function renderResults(rows) {
     hours.className = `hours-pill${row.pharmacy_open_now === true ? ' open' : row.pharmacy_open_now === false ? ' closed' : ''}`;
     hours.textContent = row.pharmacy_open_now === true ? t('result.open') : row.pharmacy_open_now === false ? t('result.closed') : t('result.hoursUnknown');
     meta.append(stock, hours, updated);
+    if (row.pharmacy_open_now === false) {
+      const nextOpening = nextOpeningText(row.pharmacy);
+      if (nextOpening) {
+        const next = document.createElement('span');
+        next.className = 'next-opening';
+        next.textContent = nextOpening;
+        meta.append(next);
+      }
+    }
     card.append(name, price, location, meta);
     const call = document.createElement('a');
     call.className = 'call-button';
@@ -137,9 +165,21 @@ async function runSearch() {
   document.getElementById('results-title').textContent = t('search.title', {medicine: lastSearch.medicine});
   const filters = [lastSearch.city, lastSearch.min_price ? t('search.filterMin', {value: lastSearch.min_price}) : '', lastSearch.max_price ? t('search.filterMax', {value: lastSearch.max_price}) : '', lastSearch.open_now ? t('search.filterOpen') : ''].filter(Boolean);
   document.getElementById('results-summary').textContent = `${filters.length ? t('search.filtered', {filters: filters.join(' · ')}) : t('search.allCities')}${ordering === 'distance' && userLocation ? t('search.nearest') : ''}`;
-  try { renderResults(await api(`/search/?${params}`)); }
-  catch (error) { searchState.textContent = `${t('search.error')} ${error.message}`; searchState.className = 'state-card error'; }
+  try {
+    const rows = await api(`/search/?${params}`);
+    try {
+      const pharmacies = await api('/pharmacies/');
+      openingScheduleByPharmacy = new Map(pharmacies.map(pharmacy => [String(pharmacy.id), pharmacy.opening_hours || []]));
+    } catch { openingScheduleByPharmacy = new Map(); }
+    renderResults(rows);
+  }
+  catch (error) {
+    resultsList.replaceChildren();
+    searchState.textContent = `${t('search.error')} ${error.message}`;
+    searchState.className = 'state-card error';
+  }
   finally {submitButton.disabled = false; submitButton.textContent = t('search.button') + ' →';}
+  document.body.classList.add('search-complete');
   resultsSection.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
@@ -217,6 +257,28 @@ function locationUnavailable(message) {
   runSearch();
 }
 
+function nextOpeningText(pharmacyId) {
+  const schedule = openingScheduleByPharmacy.get(String(pharmacyId)) || [];
+  if (!schedule.length) return '';
+  const now = new Date();
+  const currentDay = (now.getDay() + 6) % 7;
+  const currentMinute = now.getHours() * 60 + now.getMinutes();
+  for (let offset = 0; offset < 7; offset += 1) {
+    const weekday = (currentDay + offset) % 7;
+    const hours = schedule.find(day => Number(day.weekday) === weekday);
+    if (!hours || hours.is_closed || !hours.opens_at) continue;
+    const [hour, minute] = hours.opens_at.split(':').map(Number);
+    if (offset === 0 && hour * 60 + minute <= currentMinute) continue;
+    const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    if (offset === 0) return t('result.opensToday', {time});
+    const dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 12);
+    const locale = document.documentElement.lang === 'am' ? 'am-ET' : 'en-ET';
+    const dayName = new Intl.DateTimeFormat(locale, {weekday: 'long'}).format(dayDate);
+    return t('result.opensDay', {day: dayName, time});
+  }
+  return '';
+}
+
 function highlightMapMarker(stockId, active) {
   if (!mapMarkers) return;
   mapMarkers.eachLayer(marker => {
@@ -268,6 +330,11 @@ function openReservation(row) {
   document.getElementById('reservation-title').textContent = t('reserve.title', {medicine: row.medicine_name});
   document.getElementById('reservation-pharmacy').textContent = t('reserve.pharmacy', {pharmacy: row.pharmacy_name, city: row.pharmacy_city, price: Number(row.price).toFixed(2)});
   document.getElementById('reservation-error').textContent = '';
+  const hoursNote = document.getElementById('reservation-hours-note');
+  hoursNote.classList.toggle('hidden', row.pharmacy_open_now !== false);
+  hoursNote.textContent = row.pharmacy_open_now === false
+    ? t('reserve.closedWarning', {opening: nextOpeningText(row.pharmacy) || t('result.hoursUnknown')})
+    : '';
   document.getElementById('reservation-success').classList.add('hidden');
   document.getElementById('reservation-form').classList.remove('hidden');
   document.getElementById('reservation-modal').classList.remove('hidden');

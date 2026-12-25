@@ -3631,3 +3631,179 @@ html[lang="am"] tbody td:nth-child(4)::before {
   background: #fff7e1;
   color: #68470d;
 }
+
+/* Search results use a compact, persistent search rail instead of the landing hero. */
+body.search-complete .hero {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: block;
+  min-height: 0;
+  padding: 12px max(5vw, 20px);
+  background: rgba(247, 244, 234, 0.97);
+  border-bottom: 1px solid #cbd8d0;
+  box-shadow: 0 7px 20px rgba(18, 59, 58, 0.1);
+  backdrop-filter: blur(12px);
+}
+body.search-complete .hero-copy {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+body.search-complete .hero-copy > .eyebrow,
+body.search-complete .hero-copy > h1,
+body.search-complete .hero-intro,
+body.search-complete .hero-card,
+body.search-complete .popular {
+  display: none;
+}
+body.search-complete .search-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  max-width: none;
+  padding: 8px 12px;
+  border: 1px solid #c5d4ca;
+  border-left: 4px solid #d49b2c;
+  border-radius: 10px;
+  box-shadow: none;
+}
+body.search-complete .search-panel > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+body.search-complete .search-fields {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(140px, 210px) auto;
+  gap: 8px;
+}
+body.search-complete .search-input,
+body.search-complete .city-input,
+body.search-complete .search-fields .button {
+  min-height: 42px;
+  height: 42px;
+}
+body.search-complete .search-filters {
+  justify-content: flex-end;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body.search-complete .price-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+body.search-complete .price-filter > span {
+  gap: 4px;
+}
+body.search-complete .price-filter input {
+  width: 72px;
+  height: 36px;
+}
+body.search-complete .open-filter {
+  margin: 0;
+  white-space: nowrap;
+}
+body.search-complete #results-section {
+  scroll-margin-top: 130px;
+  padding-top: 22px;
+}
+.result-pharmacy {
+  margin: 0;
+  color: #123b3a;
+  font: 750 18px/1.3 "PillPoint Sans", "PillPoint Ethiopic", sans-serif;
+}
+.result-medicine {
+  margin-top: 5px;
+  color: #526769;
+  font: 550 14px/1.4 "PillPoint Sans", "PillPoint Ethiopic", sans-serif;
+}
+.cheapest-badge {
+  display: table;
+  margin: 6px 0 0 auto;
+  padding: 4px 7px;
+  border: 1px solid #d9b865;
+  border-radius: 5px;
+  background: #fff4d4;
+  color: #674508;
+  font: 750 10px/1.2 "PillPoint Sans", "PillPoint Ethiopic", sans-serif;
+  letter-spacing: 0.2px;
+}
+.next-opening {
+  flex-basis: 100%;
+  color: #80520a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.reservation-hours-note {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #dfc17d;
+  border-left: 4px solid #bd851c;
+  border-radius: 8px;
+  background: #fff5d9;
+  color: #60460e;
+  font-size: 14px;
+  line-height: 1.5;
+}
+@media (max-width: 650px) {
+  body.search-complete .hero {
+    padding: 8px 12px;
+  }
+  body.search-complete .search-panel {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 8px;
+  }
+  body.search-complete .search-fields {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  body.search-complete .search-input {
+    grid-column: 1 / -1;
+  }
+  body.search-complete .search-fields .button {
+    min-width: 112px;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  body.search-complete .search-filters {
+    justify-content: flex-start;
+    gap: 12px;
+  }
+  body.search-complete .price-filter {
+    font-size: 11px;
+  }
+  body.search-complete .price-filter input {
+    width: 58px;
+    height: 32px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  body.search-complete .open-filter {
+    font-size: 11px;
+  }
+  body.search-complete #results-section {
+    scroll-margin-top: 220px;
+    padding-top: 16px;
+  }
+  .result-pharmacy {
+    font-size: 16px;
+  }
+  .cheapest-badge {
+    font-size: 9px;
+  }
+  .next-opening {
+    font-size: 11px;
+  }
+}

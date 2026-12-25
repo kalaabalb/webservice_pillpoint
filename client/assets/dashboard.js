@@ -1,5 +1,6 @@
 const API_BASE = 'http://127.0.0.1:8000/api/v1';
 const t = (key, values) => window.pillpointTranslate ? window.pillpointTranslate(key, values) : key;
+const formatDate = value => new Date(value).toLocaleString(undefined, {year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 const token = sessionStorage.getItem('pillpointToken');
 if (!token) window.location.replace('login.html');
 const headers = {'Content-Type': 'application/json', Authorization: `Token ${token}`};
@@ -45,7 +46,7 @@ function renderInventory() {
     badge.textContent = row.quantity === 0 ? t('dashboard.out') : t('dashboard.available', {n: row.quantity});
     quantity.append(badge);
     const price = document.createElement('td'); price.textContent = `${Number(row.price).toFixed(2)} ETB`;
-    const updated = document.createElement('td'); updated.textContent = new Date(row.last_confirmed_at).toLocaleString();
+    const updated = document.createElement('td'); updated.textContent = formatDate(row.last_confirmed_at);
     if (row.stock_is_stale) updated.className = 'stale-text';
     const action = document.createElement('td');
     const button = document.createElement('button'); button.className = 'table-action'; button.textContent = t('dashboard.update');
@@ -79,24 +80,6 @@ function renderInventory() {
   document.getElementById('inventory-empty').classList.toggle('hidden', stockRows.length !== 0);
   if (filter && visibleRows.length === 0) showMessage(t('dashboard.filterEmpty'));
   else document.getElementById('dashboard-message').className = 'state-card hidden';
-  renderChart();
-}
-
-function renderChart() {
-  const chart = document.getElementById('stock-chart');
-  chart.replaceChildren();
-  const rows = [...stockRows].sort((a, b) => b.quantity - a.quantity).slice(0, 6);
-  if (!rows.length) {chart.textContent = t('dashboard.chartEmpty'); return;}
-  const maximum = Math.max(...rows.map(row => row.quantity), 1);
-  for (const row of rows) {
-    const line = document.createElement('div'); line.className = 'chart-line';
-    const label = document.createElement('span'); label.className = 'chart-label'; label.textContent = `${row.medicine_name} ${row.medicine_strength}`;
-    const track = document.createElement('div'); track.className = 'chart-track';
-    const bar = document.createElement('span'); bar.className = 'chart-bar'; bar.style.width = `${Math.max(row.quantity / maximum * 100, row.quantity ? 4 : 0)}%`;
-    track.append(bar);
-    const value = document.createElement('strong'); value.className = 'chart-value'; value.textContent = row.quantity;
-    line.append(label, track, value); chart.append(line);
-  }
 }
 
 function showImportResults(result) {
@@ -124,7 +107,7 @@ function renderHistory() {
     const entry = document.createElement('article'); entry.className = 'history-entry';
     const action = document.createElement('strong'); action.textContent = `${row.action_label}: ${row.medicine_name} ${row.medicine_strength}`;
     const quantity = document.createElement('span'); quantity.textContent = t('dashboard.inStock', {n: row.quantity_after});
-    const time = document.createElement('time'); time.dateTime = row.recorded_at; time.textContent = new Date(row.recorded_at).toLocaleString();
+    const time = document.createElement('time'); time.dateTime = row.recorded_at; time.textContent = formatDate(row.recorded_at);
     entry.append(action, quantity, time);
     target.append(entry);
   }
@@ -145,7 +128,7 @@ function renderReservations() {
     heading.append(medicine, status);
     const patient = document.createElement('p'); patient.className = 'reservation-patient'; patient.textContent = `${row.patient_name} · ${row.patient_phone} · ${t('dashboard.quantity', {n: row.quantity})}`;
     const code = document.createElement('p'); code.className = 'reservation-code'; code.textContent = t('dashboard.pickupCode', {code: row.pickup_code});
-    const expiry = document.createElement('p'); expiry.className = 'reservation-expiry'; expiry.textContent = t('dashboard.expires', {time: new Date(row.expires_at).toLocaleString()});
+    const expiry = document.createElement('p'); expiry.className = 'reservation-expiry'; expiry.textContent = t('dashboard.expires', {time: formatDate(row.expires_at)});
     card.append(heading, patient, code, expiry);
     const actions = document.createElement('div'); actions.className = 'reservation-actions';
     const next = row.status === 'pending' ? [['confirmed', t('dashboard.confirm')], ['rejected', t('dashboard.reject')]] : row.status === 'confirmed' ? [['completed', t('dashboard.complete')]] : [];
@@ -182,6 +165,7 @@ async function loadDashboard() {
   try {
     [pharmacy, medicineRows, stockRows, reservationRows, historyRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/'), api('/my-reservations/'), api('/my-stock-history/')]);
     document.getElementById('pharmacy-title').textContent = pharmacy.name;
+    document.getElementById('dashboard-name').textContent = pharmacy.name;
     document.getElementById('pharmacy-subtitle').textContent = `${pharmacy.city} · ${pharmacy.address} · ${pharmacy.phone}`;
     renderInventory();
     renderReservations();
