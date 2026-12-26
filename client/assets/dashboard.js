@@ -164,7 +164,6 @@ async function loadDashboard() {
   showMessage(t('dashboard.loading'));
   try {
     [pharmacy, medicineRows, stockRows, reservationRows, historyRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/'), api('/my-reservations/'), api('/my-stock-history/')]);
-    document.getElementById('pharmacy-title').textContent = pharmacy.name;
     document.getElementById('dashboard-name').textContent = pharmacy.name;
     document.getElementById('pharmacy-subtitle').textContent = `${pharmacy.city} · ${pharmacy.address} · ${pharmacy.phone}`;
     renderInventory();

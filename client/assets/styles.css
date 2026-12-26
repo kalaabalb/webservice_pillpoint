@@ -1126,6 +1126,130 @@ td strong {
     padding: 18px;
   }
 }
+
+
+.map-panel { background: var(--white) !important; }
+.map-heading { background: var(--white) !important; }
+.site-footer {
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.site-footer .brand, .site-footer .brand-mark { color: var(--ink); }
+.site-header nav { gap: 20px; }
+.site-header nav a, .text-link { color: var(--ink); }
+.brand { font-family: "PillPoint Unified", sans-serif !important; }
+.brand-mark { background: var(--green) !important; color: white !important; }
+.nav-cta, .button-primary, .reserve-button {
+  background: var(--green) !important;
+  border: 1px solid var(--green) !important;
+  color: white !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+.button-light, .language-switch, .icon-button, .button-secondary, .call-button {
+  background: var(--white) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--green) !important;
+  box-shadow: none !important;
+}
+.table-action, .text-button, .text-link {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--green) !important;
+  box-shadow: none !important;
+}
+.button, button, .nav-cta, .call-button, .reserve-button,
+.result-controls select, .filter-input, input, select, textarea {
+  min-height: 42px;
+  border-radius: var(--radius) !important;
+  box-shadow: none;
+}
+.button-primary:hover, .nav-cta:hover, .reserve-button:hover, .call-button:hover {
+  background: #12594c !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+.button-light:hover, .language-switch:hover, .icon-button:hover {
+  background: #f1f5f2 !important;
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--green) !important;
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+.search-input, .city-input, .result-controls select, .filter-input,
+.stack-form input, .stack-form select, .stack-form textarea {
+  border: 1px solid var(--line) !important;
+  background: var(--white) !important;
+}
+.search-input:focus-within, .city-input:focus-within {
+  border-color: var(--green) !important;
+  outline: 2px solid rgba(23, 107, 91, 0.25);
+  outline-offset: 1px;
+}
+.portal-body { min-height: 100vh; }
+.portal-nav { display: flex; align-items: center; gap: 20px; }
+.portal-layout {
+  min-height: calc(100vh - 145px);
+  display: grid;
+  place-items: start center;
+  padding: 64px 0;
+}
+.auth-card { width: min(100%, 480px); padding: 28px; }
+.auth-card h1 { margin: 0 0 24px; font-size: 30px; }
+.stack-form { gap: 16px; }
+.dashboard-main { padding: 36px 0 64px; }
+.dashboard-heading { margin-bottom: 24px; }
+.dashboard-heading h1 { font-size: 32px; }
+.dashboard-heading .eyebrow, .dashboard-heading > div > .muted,
+.summary-note, .inventory-heading > div > .muted { display: none !important; }
+.summary-grid { gap: 16px; margin: 0 0 16px; }
+.summary-card, .inventory-panel { padding: 20px; }
+.inventory-panel { margin-top: 16px; }
+.summary-label { color: var(--muted); }
+.summary-warning { border-color: var(--line) !important; }
+.summary-warning strong { color: var(--ink); }
+.result-card:hover, .result-card:focus-within, .result-card.is-linked {
+  border-color: var(--green) !important;
+  box-shadow: var(--shadow) !important;
+  transform: none !important;
+}
+.cheapest-badge { color: #80540c; }
+.hours-pill, .stock-pill, .portal-tag { border: 1px solid var(--line); }
+.site-header .nav-cta { padding: 10px 14px; }
+body.search-complete .hero {
+  width: 100%;
+  max-width: none;
+  padding: 8px max(calc((100% - 1200px) / 2), 24px);
+  background: var(--cream) !important;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+body.search-complete .hero-copy { width: 100%; }
+body.search-complete .search-panel { box-shadow: none !important; }
+body.search-complete #results-section { width: min(calc(100% - 48px), 1200px); }
+@media (max-width: 700px) {
+  .site-header, .hero-copy, .results-section, .site-footer,
+  .portal-layout, .dashboard-main { width: calc(100% - 32px); }
+  .site-header { height: 64px; }
+  .site-header nav { gap: 10px; }
+  .hero { padding: 32px 0 20px; }
+  .hero h1 { font-size: 34px; }
+  .search-panel { padding: 14px; }
+  .results-section { padding-top: 16px; }
+  .portal-layout { padding: 36px 0; }
+  .auth-card { padding: 22px; }
+  .dashboard-main { padding-top: 26px; }
+  .dashboard-heading h1 { font-size: 25px; }
+  .summary-grid { gap: 8px; }
+  .summary-card { padding: 12px; }
+  .summary-card strong { font-size: 24px; }
+  body.search-complete .hero { padding: 8px 16px; }
+  body.search-complete #results-section { width: calc(100% - 32px); }
+}
 .map-panel {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -3807,3 +3931,115 @@ body.search-complete #results-section {
     font-size: 11px;
   }
 }
+
+/* PillPoint unified visual system */
+@font-face {
+  font-family: "PillPoint Unified";
+  src: url("fonts/NotoSans-Variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "PillPoint Unified";
+  src: url("fonts/NotoSansEthiopic-Variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+1200-1399;
+}
+:root {
+  --ink: #18312e;
+  --muted: #60716c;
+  --green: #176b5b;
+  --green-2: #176b5b;
+  --mint: #ffffff;
+  --line: #d6dfd9;
+  --cream: #f6f8f6;
+  --white: #ffffff;
+  --shadow: 0 4px 16px rgba(24, 49, 46, 0.08);
+  --radius: 8px;
+  --space-unit: 8px;
+  font-family: "PillPoint Unified", sans-serif;
+  color: var(--ink);
+  background: var(--cream);
+  font-synthesis: none;
+}
+*, *::before, *::after {
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+}
+html, body, .portal-body, .hero, .results-section, .site-header,
+.site-footer, .trust-strip, .dashboard-main {
+  background: var(--cream) !important;
+}
+html, body, button, input, select, textarea, table, th, td, h1, h2, h3,
+p, a, label, small, strong, span, div, section, article, footer, header {
+  font-family: "PillPoint Unified", sans-serif !important;
+  font-synthesis: none;
+}
+body { color: var(--ink); }
+.site-header, .hero-copy, .results-section, .site-footer, .portal-layout,
+.dashboard-main {
+  width: min(calc(100% - 48px), 1200px);
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.site-header {
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.hero {
+  min-height: 0;
+  display: block;
+  padding: 56px 0 36px;
+}
+.hero-copy { max-width: none; }
+.hero h1, .portal-aside h1, .dashboard-heading h1,
+.results-heading h2, .inventory-heading h2, .auth-card h1, .modal-card h2 {
+  color: var(--ink);
+  font-family: "PillPoint Unified", sans-serif !important;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.hero h1 { margin: 0 0 24px; font-size: clamp(34px, 4vw, 48px); line-height: 1.12; }
+.hero h1 em { color: var(--ink); }
+.hero .eyebrow, .hero-intro, .hero-card, .trust-strip { display: none !important; }
+.search-panel, .result-card, .map-panel, .auth-card, .summary-card,
+.inventory-panel, .modal-card, .state-card, .reservation-card {
+  background: var(--white) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+.search-panel, .result-card, .map-panel, .auth-card, .summary-card,
+.inventory-panel, .modal-card, .state-card, .reservation-card {
+  box-shadow: var(--shadow) !important;
+}
+.search-panel {
+  max-width: none;
+  padding: 20px;
+}
+.results-section {
+  padding: 24px 0 48px;
+  min-height: 0;
+}
+.results-heading { margin-bottom: 20px; }
+
+.site-footer > span { color: var(--muted) !important; }
+.site-footer > span:nth-child(2) { display: none; }
+.table-wrap table, .table-wrap thead, .table-wrap tbody,
+.table-wrap tr, .table-wrap th, .table-wrap td {
+  background: var(--white) !important;
+}
+.cheapest-badge {
+  border-color: var(--line) !important;
+  background: #f1f5f2 !important;
+  color: var(--ink) !important;
+}
+body:has(.hero) { min-height: 100vh; display: flex; flex-direction: column; }
+body:has(.hero) > main { flex: 1; }
+.site-footer .brand-mark { color: #ffffff !important; }
+.site-footer .brand > span:not(.brand-mark) { color: var(--ink) !important; }
