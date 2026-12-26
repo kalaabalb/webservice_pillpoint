@@ -1,5 +1,6 @@
 from datetime import time, timedelta
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 from threading import Barrier
 from django.core.cache import cache
 from django.db import close_old_connections, connection
@@ -25,6 +26,11 @@ class PillPointApiTests(APITestCase):
         self.medicine = Medicine.objects.create(name="Paracetamol", strength="500 mg", description="Pain relief")
         self.stock = Stock.objects.create(pharmacy=self.pharmacy, medicine=self.medicine, quantity=12, price="25.50")
         self.other_stock = Stock.objects.create(pharmacy=self.other_pharmacy, medicine=self.medicine, quantity=5, price="30.00")
+
+    def test_site_root_redirects_to_same_origin_client(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(response["Location"], "/client/")
 
     def test_admin_pharmacy_crud_and_missing_record(self):
         self.client.force_authenticate(user=self.admin)
@@ -161,14 +167,21 @@ class PillPointApiTests(APITestCase):
         self.assertEqual(open_now.data[0]["pharmacy_hours_today"], "00:00–23:59")
 
     def test_seed_demo_is_repeatable_and_creates_fictional_bahir_dar_records(self):
-        call_command("seed_demo", verbosity=0)
-        initial_count = Stock.objects.count()
-        call_command("seed_demo", verbosity=0)
+        demo_passwords = {
+            "PILLPOINT_ADMIN_PASSWORD": "classroom-admin-test-only",
+            "PILLPOINT_BLUE_NILE_PASSWORD": "classroom-blue-nile-test-only",
+            "PILLPOINT_LAKEVIEW_PASSWORD": "classroom-lakeview-test-only",
+            "PILLPOINT_TANA_PASSWORD": "classroom-tana-test-only",
+        }
+        with patch.dict("os.environ", demo_passwords):
+            call_command("seed_demo", verbosity=0)
+            initial_count = Stock.objects.count()
+            call_command("seed_demo", verbosity=0)
         self.assertEqual(Stock.objects.count(), initial_count)
         self.assertEqual(Pharmacy.objects.filter(city="Bahir Dar").count(), 3)
         self.assertEqual(Medicine.objects.filter(name="Paracetamol", strength="500 mg").count(), 1)
         demo_user = get_user_model().objects.get(username="demo_blue_nile")
-        self.assertTrue(demo_user.check_password("BlueNileDemo26!"))
+        self.assertTrue(demo_user.check_password(demo_passwords["PILLPOINT_BLUE_NILE_PASSWORD"]))
 
     def test_openapi_schema_and_swagger_ui_are_public(self):
         schema = self.client.get("/api/schema/")

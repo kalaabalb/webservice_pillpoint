@@ -1,0 +1,50 @@
+[
+  {
+    "path": "index.html",
+    "lang": "en",
+    "width": 360,
+    "documentWidth": 360,
+    "bodyWidth": 360,
+    "unlabeledInputs": 0
+  },
+  {
+    "path": "index.html",
+    "lang": "am",
+    "width": 360,
+    "documentWidth": 360,
+    "bodyWidth": 360,
+    "unlabeledInputs": 0
+  },
+  {
+    "path": "login.html",
+    "lang": "en",
+    "width": 360,
+    "documentWidth": 360,
+    "bodyWidth": 360,
+    "unlabeledInputs": 0
+  },
+  {
+    "path": "login.html",
+    "lang": "am",
+    "width": 360,
+    "documentWidth": 360,
+    "bodyWidth": 360,
+    "unlabeledInputs": 0
+  },
+  {
+    "path": "dashboard.html",
+    "lang": "en",
+    "width": 360,
+    "documentWidth": 360,
+    "bodyWidth": 360,
+    "unlabeledInputs": 0
+  },
+  {
+    "path": "dashboard.html",
+    "lang": "am",
+    "width": 360,
+    "documentWidth": 360,
+    "bodyWidth": 360,
+    "unlabeledInputs": 0
+  }
+]

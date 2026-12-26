@@ -6,22 +6,22 @@ The project uses Django, Django REST Framework, SQLite, django-cors-headers, and
 
 ## Local demo data and accounts
 
-Complete the environment setup for your operating system first (the management commands need a secret when debug mode is off). Then create repeatable sample records with:
+Complete the environment setup for your operating system first (the management commands need a secret when debug mode is off). Then run `python manage.py seed_demo`. The command prompts privately for four passwords. You can instead set `PILLPOINT_ADMIN_PASSWORD`, `PILLPOINT_BLUE_NILE_PASSWORD`, `PILLPOINT_LAKEVIEW_PASSWORD`, and `PILLPOINT_TANA_PASSWORD` in the environment before running it. These passwords are not stored in the project files. The usernames are `demo_admin`, `demo_blue_nile`, `demo_lakeview`, and `demo_tana`.
 
-```bat
-python manage.py seed_demo
-```
-
-This command creates **fictional** pharmacies in Bahir Dar, generic medicine examples, and sample stock. The sample street addresses and phone numbers are fictional too. It is only for local class demonstrations; do not treat the data as live pharmacy availability or use these passwords outside a local demo.
-
-| Role | Username | Password |
-| --- | --- | --- |
-| Django admin | `demo_admin` | `PillPointAdmin26!` |
-| Blue Nile Community Pharmacy | `demo_blue_nile` | `BlueNileDemo26!` |
-| Lakeview Family Pharmacy | `demo_lakeview` | `LakeviewDemo26!` |
-| Tana Wellness Pharmacy | `demo_tana` | `TanaDemo26!` |
+This command creates **fictional** pharmacies in Bahir Dar, generic medicine examples, and sample stock. The sample street addresses and phone numbers are fictional too. It is only for class demonstrations; do not treat the data as live pharmacy availability.
 
 Open `/admin/` for the admin site, or open `client/login.html` for the pharmacy portal. The pharmacy login can update only its own stock.
+
+## Screenshots
+
+Current browser captures from the redesigned client:
+
+- Search results: [desktop](docs/ui-redesign/after/search-results-desktop.png) · [mobile, 390px](docs/ui-redesign/after/search-results-mobile-390.png)
+- Reservation dialog: [closed pharmacy warning](docs/ui-redesign/after/reservation-closed-warning-desktop.png)
+- Pickup code: [desktop](docs/ui-redesign/after/pickup-code-desktop.png)
+- Pharmacy login: [desktop](docs/ui-redesign/after/login-desktop.png)
+- Pharmacy dashboard: [desktop](docs/ui-redesign/after/dashboard-desktop.png)
+- Amharic: [public search, mobile](docs/ui-redesign/after/public-amharic-mobile-390.png) · [dashboard, mobile](docs/ui-redesign/after/dashboard-amharic-mobile-390.png)
 
 ## Windows setup
 
@@ -105,6 +105,8 @@ Example stock JSON input:
 See `docs/diagrams/database.md` for the full fields and deletion rules.
 
 The SQLite database is `db.sqlite3`, created locally by migrations and excluded from Git.
+
+For a same-domain PythonAnywhere demo, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Environment, Docker and CI
 

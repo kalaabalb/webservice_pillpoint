@@ -1,0 +1,38 @@
+[
+  {
+    "viewport": 360,
+    "doc": 360,
+    "body": 360,
+    "lang": "en"
+  },
+  {
+    "viewport": 390,
+    "doc": 390,
+    "body": 390,
+    "lang": "en"
+  },
+  {
+    "viewport": 650,
+    "doc": 650,
+    "body": 650,
+    "lang": "en"
+  },
+  {
+    "viewport": 768,
+    "doc": 753,
+    "body": 753,
+    "lang": "en"
+  },
+  {
+    "viewport": 1024,
+    "doc": 1009,
+    "body": 1009,
+    "lang": "en"
+  },
+  {
+    "viewport": 1440,
+    "doc": 1425,
+    "body": 1425,
+    "lang": "en"
+  }
+]

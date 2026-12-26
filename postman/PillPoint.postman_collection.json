@@ -36,6 +36,14 @@
     {
       "key": "stockId",
       "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "blueNilePassword",
+      "value": ""
     }
   ],
   "item": [
@@ -52,7 +60,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"username\": \"demo_admin\", \"password\": \"PillPointAdmin26!\"}"
+          "raw": "{\"username\": \"demo_admin\", \"password\": \"{{adminPassword}}\"}"
         }
       },
       "event": [
@@ -553,7 +561,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"username\": \"demo_blue_nile\", \"password\": \"BlueNileDemo26!\"}"
+          "raw": "{\"username\": \"demo_blue_nile\", \"password\": \"{{blueNilePassword}}\"}"
         }
       },
       "event": [

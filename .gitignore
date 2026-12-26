@@ -2,6 +2,7 @@ venv/
 .venv/
 env/
 db.sqlite3
+staticfiles/
 __pycache__/
 *.py[cod]
 .env
