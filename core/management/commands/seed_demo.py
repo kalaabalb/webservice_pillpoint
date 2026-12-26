@@ -1,15 +1,17 @@
-"""Create repeatable, fictional Bahir Dar data for a local demonstration."""
+"""Create repeatable, fictional Bahir Dar data for a private demonstration."""
 from decimal import Decimal
 from datetime import time
+import getpass
+import os
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from core.models import Medicine, OpeningHours, Pharmacy, Stock
 
 
 PHARMACIES = [
-    {"username": "demo_blue_nile", "password": "BlueNileDemo26!", "name": "Blue Nile Community Pharmacy", "address": "Fictional Demo Address, Kebele 03", "phone": "+251911000301", "latitude": 11.593, "longitude": 37.390},
-    {"username": "demo_lakeview", "password": "LakeviewDemo26!", "name": "Lakeview Family Pharmacy", "address": "Fictional Demo Address, Kebele 06", "phone": "+251911000602", "latitude": 11.600, "longitude": 37.374},
-    {"username": "demo_tana", "password": "TanaDemo26!", "name": "Tana Wellness Pharmacy", "address": "Fictional Demo Address, Kebele 11", "phone": "+251911001103", "latitude": 11.586, "longitude": 37.365},
+    {"username": "demo_blue_nile", "password_env": "PILLPOINT_BLUE_NILE_PASSWORD", "name": "Blue Nile Community Pharmacy", "address": "Fictional Demo Address, Kebele 03", "phone": "+251911000301", "latitude": 11.593, "longitude": 37.390},
+    {"username": "demo_lakeview", "password_env": "PILLPOINT_LAKEVIEW_PASSWORD", "name": "Lakeview Family Pharmacy", "address": "Fictional Demo Address, Kebele 06", "phone": "+251911000602", "latitude": 11.600, "longitude": 37.374},
+    {"username": "demo_tana", "password_env": "PILLPOINT_TANA_PASSWORD", "name": "Tana Wellness Pharmacy", "address": "Fictional Demo Address, Kebele 11", "phone": "+251911001103", "latitude": 11.586, "longitude": 37.365},
 ]
 
 MEDICINES = [
@@ -25,13 +27,29 @@ MEDICINES = [
 class Command(BaseCommand):
     help = "Create fictional Bahir Dar pharmacies, demo accounts, medicines, and stock."
 
+    def password(self, prompt, environment_name):
+        value = os.getenv(environment_name)
+        if value:
+            return value
+        if not self.stdin.isatty():
+            raise CommandError(f"Set {environment_name} or run this command in a terminal to enter the password privately.")
+        value = getpass.getpass(f"{prompt}: ")
+        if not value:
+            raise CommandError("Passwords cannot be empty.")
+        return value
+
     def handle(self, *args, **options):
         User = get_user_model()
+        admin_password = self.password("Password for demo_admin", "PILLPOINT_ADMIN_PASSWORD")
+        pharmacy_passwords = {
+            row["username"]: self.password(f"Password for {row['username']}", row["password_env"])
+            for row in PHARMACIES
+        }
         admin, _ = User.objects.get_or_create(username="demo_admin", defaults={"email": "demo-admin@example.test"})
         admin.is_staff = True
         admin.is_superuser = True
         admin.email = "demo-admin@example.test"
-        admin.set_password("PillPointAdmin26!")
+        admin.set_password(admin_password)
         admin.save()
 
         pharmacy_records = []
@@ -40,7 +58,7 @@ class Command(BaseCommand):
             user.is_staff = False
             user.is_superuser = False
             user.email = f"{record['username']}@example.test"
-            user.set_password(record["password"])
+            user.set_password(pharmacy_passwords[record["username"]])
             user.save()
             pharmacy, _ = Pharmacy.objects.update_or_create(
                 name=record["name"], city="Bahir Dar",
@@ -78,6 +96,6 @@ class Command(BaseCommand):
                 )
 
         self.stdout.write(self.style.SUCCESS("Created or updated fictional PillPoint demo data for Bahir Dar."))
-        self.stdout.write("Admin: demo_admin / PillPointAdmin26!")
+        self.stdout.write("Admin account ready: demo_admin (password read privately).")
         for record in PHARMACIES:
-            self.stdout.write(f"Pharmacy: {record['username']} / {record['password']}")
+            self.stdout.write(f"Pharmacy account ready: {record['username']} (password read privately).")

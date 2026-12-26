@@ -1,4 +1,4 @@
-const API_BASE = 'http://127.0.0.1:8000/api/v1';
+const API_BASE = window.PILLPOINT_API_BASE;
 const t = (key, values) => window.pillpointTranslate ? window.pillpointTranslate(key, values) : key;
 const searchForm = document.getElementById('search-form');
 const resultsSection = document.getElementById('results-section');
