@@ -4043,3 +4043,27 @@ body:has(.hero) { min-height: 100vh; display: flex; flex-direction: column; }
 body:has(.hero) > main { flex: 1; }
 .site-footer .brand-mark { color: #ffffff !important; }
 .site-footer .brand > span:not(.brand-mark) { color: var(--ink) !important; }
+body:has(.hero) { min-height: 0; display: block; }
+body:has(.hero) > main { flex: initial; }
+.site-footer { margin-top: 40px; }
+@media (max-width: 650px) {
+  .result-controls {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .result-controls label { white-space: nowrap; font-size: 12px; }
+  .result-controls select, .result-controls .button { min-width: 0; width: 100%; }
+}
+.hero .search-panel > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  .result-controls .button { grid-column: auto !important; }
+}

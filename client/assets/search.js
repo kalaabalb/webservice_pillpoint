@@ -295,7 +295,12 @@ function updateMap(rows) {
   }
   if (!map) {
     map = L.map('map', {scrollWheelZoom: false}).setView([9.03, 38.74], 11);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+    const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+    tiles.on('tileerror', () => {
+      status.textContent = t('map.error');
+      status.classList.remove('hidden');
+    });
+    tiles.addTo(map);
     mapMarkers = L.featureGroup().addTo(map);
   }
   mapMarkers.clearLayers();
