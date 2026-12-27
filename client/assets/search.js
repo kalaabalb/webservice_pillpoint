@@ -1,5 +1,6 @@
 const API_BASE = window.PILLPOINT_API_BASE;
 const t = (key, values) => window.pillpointTranslate ? window.pillpointTranslate(key, values) : key;
+const motionBehavior = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 const searchForm = document.getElementById('search-form');
 const resultsSection = document.getElementById('results-section');
 const resultsList = document.getElementById('results-list');
@@ -9,14 +10,24 @@ let userLocation = null;
 let map = null;
 let mapMarkers = null;
 let locationNotice = '';
+let locationNoticeKey = '';
 let selectedStock = null;
 let suggestionTimer = null;
+let activeSuggestion = -1;
+let reservationOpener = null;
+let pickupLookupOpener = null;
+let pickupLookupReservation = null;
 let openingScheduleByPharmacy = new Map();
 
 async function api(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {headers: {'Content-Type': 'application/json'}, ...options});
-  const data = await response.json();
-  if (!response.ok) {const error = new Error(JSON.stringify(data)); error.status = response.status; throw error;}
+  let data;
+  try {data = await response.json();}
+  catch {throw new Error(`The service returned an unreadable response (${response.status}).`);}
+  if (!response.ok) {
+    const message = data.detail || Object.values(data).flat().find(value => typeof value === 'string') || `Request failed (${response.status})`;
+    const error = new Error(message); error.status = response.status; throw error;
+  }
   return data;
 }
 
@@ -56,11 +67,13 @@ function renderResults(rows) {
   }
   const cheapestPrice = rows.length ? Math.min(...rows.map(row => Number(row.price))) : null;
   if (!rows.length) {
+    document.getElementById('map-panel').classList.add('hidden');
     searchState.textContent = locationNotice || t('results.empty');
     searchState.className = 'state-card';
     updateMap([]);
     return;
   }
+  document.getElementById('map-panel').classList.remove('hidden');
   searchState.className = 'state-card hidden';
   for (const row of rows) {
     const card = document.createElement('article');
@@ -71,7 +84,7 @@ function renderResults(rows) {
     card.addEventListener('focusin', () => highlightMapMarker(row.id, true));
     card.addEventListener('focusout', () => highlightMapMarker(row.id, false));
     const name = document.createElement('div');
-    const title = document.createElement('h3');
+    const title = document.createElement('h2');
     title.className = 'result-pharmacy';
     title.textContent = row.pharmacy_name;
     name.append(title);
@@ -105,7 +118,7 @@ function renderResults(rows) {
     const meta = document.createElement('div');
     meta.className = 'result-meta';
     const stock = document.createElement('span');
-    stock.className = 'stock-pill';
+    stock.className = `stock-pill${row.quantity < 5 ? ' low' : ''}`;
     stock.textContent = row.quantity < 5 ? t('result.stockLow', {n: row.quantity}) : t('result.stockAvailable', {n: row.quantity});
     const updated = document.createElement('span');
     updated.className = 'result-time';
@@ -134,7 +147,7 @@ function renderResults(rows) {
     reserve.className = 'reserve-button';
     reserve.type = 'button';
     reserve.textContent = t('result.reserve');
-    reserve.addEventListener('click', () => openReservation(row));
+    reserve.addEventListener('click', event => openReservation(row, event.currentTarget));
     card.append(reserve);
     resultsList.append(card);
   }
@@ -159,6 +172,8 @@ async function runSearch() {
     params.set('longitude', userLocation.longitude);
   }
   resultsSection.classList.remove('hidden');
+  resultsSection.setAttribute('aria-busy', 'true');
+  document.getElementById('map-panel').classList.add('hidden');
   showSearchSkeletons();
   searchState.textContent = t('search.loading');
   searchState.className = 'state-card loading';
@@ -175,42 +190,80 @@ async function runSearch() {
   }
   catch (error) {
     resultsList.replaceChildren();
-    searchState.textContent = `${t('search.error')} ${error.message}`;
+    searchState.textContent = t('search.error');
     searchState.className = 'state-card error';
   }
-  finally {submitButton.disabled = false; submitButton.textContent = t('search.button') + ' →';}
+  finally {
+    resultsSection.setAttribute('aria-busy', 'false');
+    submitButton.disabled = false;
+    submitButton.textContent = t('search.button') + ' →';
+  }
   document.body.classList.add('search-complete');
-  resultsSection.scrollIntoView({behavior: 'smooth', block: 'start'});
+  resultsSection.scrollIntoView({behavior: motionBehavior(), block: 'start'});
 }
 
 searchForm.addEventListener('submit', event => {
   event.preventDefault();
+  closeSuggestions();
   const values = Object.fromEntries(new FormData(searchForm));
   lastSearch = {medicine: values.medicine.trim(), city: values.city.trim(), min_price: values.min_price, max_price: values.max_price, open_now: searchForm.elements.open_now.checked};
   runSearch();
 });
-document.getElementById('medicine-query').addEventListener('input', event => {
+const medicineInput = document.getElementById('medicine-query');
+const suggestionList = document.getElementById('medicine-suggestions');
+function closeSuggestions() {
+  clearTimeout(suggestionTimer);
+  suggestionTimer = null;
+  suggestionList.classList.add('hidden');
+  medicineInput.setAttribute('aria-expanded', 'false');
+  medicineInput.removeAttribute('aria-activedescendant');
+  activeSuggestion = -1;
+}
+function selectSuggestion(option) {
+  if (!option) return;
+  medicineInput.value = option.dataset.name;
+  closeSuggestions();
+  medicineInput.focus();
+}
+function setActiveSuggestion(index) {
+  const options = [...suggestionList.querySelectorAll('[role="option"]')];
+  if (!options.length) return;
+  activeSuggestion = (index + options.length) % options.length;
+  options.forEach((option, itemIndex) => option.setAttribute('aria-selected', String(itemIndex === activeSuggestion)));
+  medicineInput.setAttribute('aria-activedescendant', options[activeSuggestion].id);
+  options[activeSuggestion].scrollIntoView({block: 'nearest'});
+}
+medicineInput.addEventListener('keydown', event => {
+  const options = suggestionList.querySelectorAll('[role="option"]');
+  if (event.key === 'ArrowDown' && options.length) {event.preventDefault(); setActiveSuggestion(activeSuggestion + 1);}
+  else if (event.key === 'ArrowUp' && options.length) {event.preventDefault(); setActiveSuggestion(activeSuggestion < 0 ? options.length - 1 : activeSuggestion - 1);}
+  else if (event.key === 'Enter' && activeSuggestion >= 0) {event.preventDefault(); selectSuggestion(options[activeSuggestion]);}
+  else if (event.key === 'Escape' && !suggestionList.classList.contains('hidden')) {event.preventDefault(); closeSuggestions();}
+});
+medicineInput.addEventListener('input', event => {
   clearTimeout(suggestionTimer);
   const query = event.currentTarget.value.trim();
-  const target = document.getElementById('medicine-suggestions');
-  if (query.length < 2) {target.classList.add('hidden'); target.replaceChildren(); return;}
+  if (query.length < 2) {closeSuggestions(); suggestionList.replaceChildren(); return;}
   suggestionTimer = setTimeout(async () => {
     try {
       const rows = await api(`/search/suggestions/?q=${encodeURIComponent(query)}`);
-      target.replaceChildren();
-      if (!rows.length) {target.classList.add('hidden'); return;}
-      rows.forEach(row => {
-        const option = document.createElement('button'); option.type = 'button'; option.className = 'suggestion-option'; option.setAttribute('role', 'option');
+      suggestionList.replaceChildren();
+      if (!rows.length) {closeSuggestions(); return;}
+      rows.forEach((row, index) => {
+        const option = document.createElement('div'); option.id = `medicine-suggestion-${index}`; option.className = 'suggestion-option'; option.setAttribute('role', 'option'); option.setAttribute('aria-selected', 'false'); option.dataset.name = row.name;
         const name = document.createElement('span'); name.textContent = row.name;
         const strength = document.createElement('small'); strength.textContent = row.strength;
         option.append(name, strength);
-        option.addEventListener('click', () => {document.getElementById('medicine-query').value = row.name; target.classList.add('hidden'); target.replaceChildren();});
-        target.append(option);
+        option.addEventListener('pointerdown', event => event.preventDefault());
+        option.addEventListener('click', () => selectSuggestion(option));
+        suggestionList.append(option);
       });
-      target.classList.remove('hidden');
-    } catch {target.classList.add('hidden');}
+      suggestionList.classList.remove('hidden');
+      medicineInput.setAttribute('aria-expanded', 'true');
+    } catch {closeSuggestions();}
   }, 220);
 });
+medicineInput.addEventListener('blur', () => setTimeout(closeSuggestions, 120));
 document.getElementById('sort-select').addEventListener('change', event => {
   if (event.target.value === 'distance' && !userLocation) requestLocation(false);
   else runSearch();
@@ -225,7 +278,7 @@ document.getElementById('near-me-button').addEventListener('click', () => {
 
 function requestLocation(clearCity) {
   if (!navigator.geolocation) {
-    locationUnavailable(t('location.unsupported'));
+    locationUnavailable(t('location.unsupported'), 'location.unsupported');
     return;
   }
   const button = document.getElementById('near-me-button');
@@ -234,6 +287,7 @@ function requestLocation(clearCity) {
   navigator.geolocation.getCurrentPosition(position => {
     userLocation = {latitude: position.coords.latitude, longitude: position.coords.longitude};
     locationNotice = '';
+    locationNoticeKey = '';
     document.getElementById('sort-select').value = 'distance';
     if (clearCity) {
       searchForm.elements.city.value = '';
@@ -243,12 +297,13 @@ function requestLocation(clearCity) {
     button.textContent = t('location.near');
     runSearch();
   }, () => {
-    locationUnavailable(t('location.denied'));
+    locationUnavailable(t('location.denied'), 'location.denied');
   }, {enableHighAccuracy: false, timeout: 9000, maximumAge: 300000});
 }
 
-function locationUnavailable(message) {
+function locationUnavailable(message, key = '') {
   locationNotice = message;
+  locationNoticeKey = key;
   userLocation = null;
   document.getElementById('sort-select').value = 'price';
   const button = document.getElementById('near-me-button');
@@ -295,7 +350,12 @@ function updateMap(rows) {
   }
   if (!map) {
     map = L.map('map', {scrollWheelZoom: false}).setView([9.03, 38.74], 11);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+    const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+    tiles.on('tileerror', () => {
+      status.textContent = t('map.error');
+      status.classList.remove('hidden');
+    });
+    tiles.addTo(map);
     mapMarkers = L.featureGroup().addTo(map);
   }
   mapMarkers.clearLayers();
@@ -313,19 +373,48 @@ function updateMap(rows) {
     marker.options.stockId = row.id;
     marker.on('mouseover', () => {document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.add('is-linked'); marker.setStyle({radius: 11, fillColor: '#d49b2c'}); marker.openPopup();});
     marker.on('mouseout', () => {document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.remove('is-linked'); marker.setStyle({radius: 8, fillColor: '#176b5b'});});
-    marker.on('focus', () => document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.add('is-linked'));
-    marker.on('blur', () => document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.remove('is-linked'));
+    marker.on('focus', () => {
+      const card = document.querySelector(`[data-stock-id="${row.id}"]`);
+      card?.classList.add('is-linked');
+      highlightMapMarker(row.id, true);
+    });
+    marker.on('blur', () => {
+      document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.remove('is-linked');
+      highlightMapMarker(row.id, false);
+    });
+    marker.on('click', () => document.querySelector(`[data-stock-id="${row.id}"]`)?.scrollIntoView({behavior: motionBehavior(), block: 'nearest'}));
     const popup = document.createElement('div');
     const title = document.createElement('strong'); title.textContent = row.pharmacy_name;
     const detail = document.createElement('div'); detail.textContent = `${row.pharmacy_address}, ${row.pharmacy_city} · ${row.price} ETB`;
     popup.append(title, detail);
     marker.bindPopup(popup).addTo(mapMarkers);
+    const markerElement = marker.getElement();
+    if (markerElement) {
+      markerElement.setAttribute('tabindex', '0');
+      markerElement.setAttribute('role', 'button');
+      markerElement.setAttribute('aria-label', `${row.pharmacy_name}, ${row.price} ETB`);
+      markerElement.addEventListener('focus', () => {
+        document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.add('is-linked');
+        highlightMapMarker(row.id, true);
+      });
+      markerElement.addEventListener('blur', () => {
+        document.querySelector(`[data-stock-id="${row.id}"]`)?.classList.remove('is-linked');
+        highlightMapMarker(row.id, false);
+      });
+      markerElement.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        marker.fire('click');
+        marker.openPopup();
+      });
+    }
   }
   map.fitBounds(mapMarkers.getBounds().pad(.2), {maxZoom: 14});
   setTimeout(() => map.invalidateSize(), 0);
 }
 
-function openReservation(row) {
+function openReservation(row, opener = document.activeElement) {
+  reservationOpener = opener;
   selectedStock = row;
   document.getElementById('reservation-title').textContent = t('reserve.title', {medicine: row.medicine_name});
   document.getElementById('reservation-pharmacy').textContent = t('reserve.pharmacy', {pharmacy: row.pharmacy_name, city: row.pharmacy_city, price: Number(row.price).toFixed(2)});
@@ -338,8 +427,77 @@ function openReservation(row) {
   document.getElementById('reservation-success').classList.add('hidden');
   document.getElementById('reservation-form').classList.remove('hidden');
   document.getElementById('reservation-modal').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  document.querySelectorAll('body > header, body > main, body > footer, body > #offline-banner').forEach(node => {node.inert = true;});
   document.querySelector('#reservation-form [name="patient_name"]').focus();
 }
+
+function renderPickupLookupResult(reservation) {
+  document.getElementById('pickup-lookup-result-title').textContent = t('pickup.resultTitle');
+  document.getElementById('pickup-lookup-status').textContent = t('pickup.statusLabel', {status: t(`dashboard.status.${reservation.status}`)});
+  document.getElementById('pickup-lookup-medicine').textContent = t('pickup.medicineLabel', {medicine: reservation.medicine_name, strength: reservation.medicine_strength});
+  document.getElementById('pickup-lookup-pharmacy').textContent = t('pickup.pharmacyLabel', {pharmacy: reservation.pharmacy_name, city: reservation.pharmacy_city});
+  document.getElementById('pickup-lookup-expiry').textContent = t('pickup.expiryLabel', {time: new Date(reservation.expires_at).toLocaleString()});
+  document.getElementById('pickup-lookup-result').classList.remove('hidden');
+}
+
+const pickupLookupModal = document.getElementById('pickup-lookup-modal');
+const pickupLookupForm = document.getElementById('pickup-lookup-form');
+document.getElementById('pickup-lookup-open').addEventListener('click', event => {
+  event.preventDefault();
+  pickupLookupOpener = event.currentTarget;
+  pickupLookupForm.reset();
+  pickupLookupReservation = null;
+  document.getElementById('pickup-lookup-error').textContent = '';
+  document.getElementById('pickup-lookup-result').classList.add('hidden');
+  pickupLookupModal.classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  document.querySelectorAll('body > header, body > main, body > footer, body > #offline-banner').forEach(node => {node.inert = true;});
+  pickupLookupForm.elements.pickup_code.focus();
+});
+
+function closePickupLookup() {
+  if (pickupLookupModal.classList.contains('hidden')) return;
+  pickupLookupModal.classList.add('hidden');
+  document.body.classList.remove('modal-open');
+  document.querySelectorAll('body > header, body > main, body > footer, body > #offline-banner').forEach(node => {node.inert = false;});
+  pickupLookupOpener?.focus();
+}
+
+document.getElementById('pickup-lookup-close').addEventListener('click', closePickupLookup);
+pickupLookupModal.addEventListener('click', event => {if (event.target === pickupLookupModal) closePickupLookup();});
+pickupLookupForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const code = pickupLookupForm.elements.pickup_code.value.trim().toUpperCase();
+  const error = document.getElementById('pickup-lookup-error');
+  const submit = document.getElementById('pickup-lookup-submit');
+  error.textContent = '';
+  document.getElementById('pickup-lookup-result').classList.add('hidden');
+  submit.disabled = true;
+  submit.textContent = t('pickup.checking');
+  try {
+    pickupLookupReservation = await api(`/reservations/${encodeURIComponent(code)}/`);
+    renderPickupLookupResult(pickupLookupReservation);
+    document.getElementById('pickup-lookup-result-title').focus();
+  } catch (lookupError) {
+    error.textContent = lookupError.status === 404
+      ? t('pickup.notFound')
+      : t('pickup.connectionError');
+  } finally {
+    submit.disabled = false;
+    submit.textContent = t('pickup.checkStatus');
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if (pickupLookupModal.classList.contains('hidden')) return;
+  if (event.key === 'Escape') {event.preventDefault(); closePickupLookup(); return;}
+  if (event.key !== 'Tab') return;
+  const focusable = [...pickupLookupModal.querySelectorAll('button:not(:disabled), input:not(:disabled)')].filter(node => !node.closest('.hidden'));
+  const first = focusable[0]; const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last.focus();}
+  else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first.focus();}
+});
 
 async function createReservation(event) {
   event.preventDefault();
@@ -362,9 +520,10 @@ async function createReservation(event) {
     document.getElementById('pickup-code').textContent = reservation.pickup_code;
     document.getElementById('pickup-expiry').textContent = t('reserve.expiry', {time: new Date(reservation.expires_at).toLocaleString()});
     document.getElementById('reservation-success').classList.remove('hidden');
+    document.querySelector('#reservation-success h3').focus();
     lastSearch && runSearch();
   } catch (err) {
-    error.textContent = err.status === 409 ? t('reserve.notEnough') : t('reserve.error', {error: err.message});
+    error.textContent = err.status === 409 ? t('reserve.notEnough') : t('reserve.error', {error: err instanceof TypeError ? t('reserve.connectionError') : err.message});
   } finally {
     submit.disabled = false;
     submit.textContent = t('reserve.submit');
@@ -372,10 +531,34 @@ async function createReservation(event) {
 }
 
 document.getElementById('reservation-form').addEventListener('submit', createReservation);
-const closeReservation = () => document.getElementById('reservation-modal').classList.add('hidden');
+const closeReservation = () => {
+  const modal = document.getElementById('reservation-modal');
+  if (modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  document.body.classList.remove('modal-open');
+  document.querySelectorAll('body > header, body > main, body > footer, body > #offline-banner').forEach(node => {node.inert = false;});
+  const currentOpener = reservationOpener?.isConnected
+    ? reservationOpener
+    : document.querySelector(`[data-stock-id="${selectedStock?.id}"] .reserve-button`);
+  currentOpener?.focus();
+};
 document.getElementById('reservation-close').addEventListener('click', closeReservation);
 document.getElementById('reservation-cancel').addEventListener('click', closeReservation);
 document.getElementById('reservation-done').addEventListener('click', closeReservation);
 document.getElementById('reservation-modal').addEventListener('click', event => {if (event.target.id === 'reservation-modal') closeReservation();});
-document.addEventListener('keydown', event => {if (event.key === 'Escape') closeReservation();});
-document.addEventListener('pillpoint-language-change', () => { if (lastSearch) runSearch(); });
+document.addEventListener('keydown', event => {
+  const modal = document.getElementById('reservation-modal');
+  if (modal.classList.contains('hidden')) return;
+  if (event.key === 'Escape') {event.preventDefault(); closeReservation(); return;}
+  if (event.key !== 'Tab') return;
+  const focusable = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')].filter(node => !node.closest('.hidden'));
+  if (!focusable.length) {event.preventDefault(); modal.querySelector('[role="dialog"]').focus(); return;}
+  const first = focusable[0]; const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last.focus();}
+  else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first.focus();}
+});
+document.addEventListener('pillpoint-language-change', () => {
+  if (locationNoticeKey) locationNotice = t(locationNoticeKey);
+  if (pickupLookupReservation && !pickupLookupModal.classList.contains('hidden')) renderPickupLookupResult(pickupLookupReservation);
+  if (lastSearch) runSearch();
+});

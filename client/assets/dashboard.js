@@ -10,15 +10,34 @@ let medicineRows = [];
 let reservationRows = [];
 let historyRows = [];
 let editingStock = null;
+let stockModalOpener = null;
+
+function closeStockModal() {
+  const modal = document.getElementById('stock-modal');
+  if (modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  document.body.classList.remove('modal-open');
+  document.querySelectorAll('body > header, body > main, body > #offline-banner').forEach(node => {node.inert = false;});
+  const currentOpener = stockModalOpener?.isConnected
+    ? stockModalOpener
+    : document.querySelector(`tr[data-stock-id="${editingStock?.id}"] .table-action`)
+      || document.getElementById('add-stock-button');
+  currentOpener?.focus();
+}
 
 async function api(path, options = {}) {
   const requestHeaders = options.body instanceof FormData ? {Authorization: `Token ${token}`} : headers;
   const response = await fetch(`${API_BASE}${path}`, {...options, headers: {...requestHeaders, ...options.headers}});
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {data = JSON.parse(text);}
+    catch {throw new Error(`The service returned an unreadable response (${response.status}).`);}
+  }
   if (!response.ok) {
     if (response.status === 401) {sessionStorage.removeItem('pillpointToken'); window.location.replace('login.html');}
-    throw new Error(data ? JSON.stringify(data, null, 2) : `Request failed (${response.status})`);
+    const message = data?.detail || (data && Object.values(data).flat().find(value => typeof value === 'string')) || `Request failed (${response.status})`;
+    throw new Error(message);
   }
   return data;
 }
@@ -50,7 +69,7 @@ function renderInventory() {
     if (row.stock_is_stale) updated.className = 'stale-text';
     const action = document.createElement('td');
     const button = document.createElement('button'); button.className = 'table-action'; button.textContent = t('dashboard.update');
-    button.addEventListener('click', () => openStockModal(row));
+    button.addEventListener('click', event => openStockModal(row, event.currentTarget));
     const remove = document.createElement('button'); remove.className = 'table-action table-delete'; remove.textContent = t('dashboard.remove');
     remove.addEventListener('click', () => {
       action.replaceChildren();
@@ -65,6 +84,7 @@ function renderInventory() {
       action.append(prompt, cancel, confirm);
     });
     action.append(button, remove);
+    tr.dataset.stockId = row.id;
     tr.append(medicine, quantity, price, updated, action); body.append(tr);
   }
   const activeRows = stockRows.filter(row => row.quantity > 0);
@@ -146,7 +166,8 @@ function renderReservations() {
   }
 }
 
-function openStockModal(row = null) {
+function openStockModal(row = null, opener = document.activeElement) {
+  stockModalOpener = opener;
   editingStock = row;
   const form = document.getElementById('stock-form');
   const select = form.elements.medicine;
@@ -157,6 +178,8 @@ function openStockModal(row = null) {
   else form.reset();
   document.getElementById('stock-error').textContent = '';
   document.getElementById('stock-modal').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  document.querySelectorAll('body > header, body > main, body > #offline-banner').forEach(node => {node.inert = true;});
   select.focus();
 }
 
@@ -164,7 +187,6 @@ async function loadDashboard() {
   showMessage(t('dashboard.loading'));
   try {
     [pharmacy, medicineRows, stockRows, reservationRows, historyRows] = await Promise.all([api('/my-pharmacy/'), api('/medicines/'), api('/stock/'), api('/my-reservations/'), api('/my-stock-history/')]);
-    document.getElementById('pharmacy-title').textContent = pharmacy.name;
     document.getElementById('dashboard-name').textContent = pharmacy.name;
     document.getElementById('pharmacy-subtitle').textContent = `${pharmacy.city} · ${pharmacy.address} · ${pharmacy.phone}`;
     renderInventory();
@@ -174,7 +196,7 @@ async function loadDashboard() {
 }
 
 document.getElementById('logout-button').addEventListener('click', () => {sessionStorage.removeItem('pillpointToken'); window.location.href = 'login.html';});
-document.getElementById('add-stock-button').addEventListener('click', () => openStockModal());
+document.getElementById('add-stock-button').addEventListener('click', event => openStockModal(null, event.currentTarget));
 document.getElementById('inventory-filter').addEventListener('input', renderInventory);
 document.getElementById('csv-import').addEventListener('change', async event => {
   const file = event.currentTarget.files?.[0];
@@ -190,20 +212,31 @@ document.getElementById('csv-import').addEventListener('change', async event => 
     feedback.textContent = t('dashboard.importError', {error: error.message}); feedback.className = 'import-feedback error';
   } finally {event.currentTarget.value = '';}
 });
-document.getElementById('close-modal').addEventListener('click', () => document.getElementById('stock-modal').classList.add('hidden'));
-document.getElementById('cancel-stock').addEventListener('click', () => document.getElementById('stock-modal').classList.add('hidden'));
-document.getElementById('stock-modal').addEventListener('click', event => {if (event.target.id === 'stock-modal') event.currentTarget.classList.add('hidden');});
-document.addEventListener('keydown', event => {if (event.key === 'Escape') document.getElementById('stock-modal').classList.add('hidden');});
+document.getElementById('close-modal').addEventListener('click', closeStockModal);
+document.getElementById('cancel-stock').addEventListener('click', closeStockModal);
+document.getElementById('stock-modal').addEventListener('click', event => {if (event.target.id === 'stock-modal') closeStockModal();});
+document.addEventListener('keydown', event => {
+  const modal = document.getElementById('stock-modal');
+  if (modal.classList.contains('hidden')) return;
+  if (event.key === 'Escape') {event.preventDefault(); closeStockModal(); return;}
+  if (event.key !== 'Tab') return;
+  const focusable = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')].filter(node => !node.closest('.hidden'));
+  const first = focusable[0]; const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last.focus();}
+  else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first.focus();}
+});
 document.getElementById('stock-form').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const payload = {medicine: Number(form.elements.medicine.value), quantity: Number(form.elements.quantity.value), price: form.elements.price.value};
   const path = editingStock ? `/stock/${editingStock.id}/` : '/stock/';
-  const save = event.submitter; save.disabled = true; save.textContent = t('dashboard.saving');
+  const save = event.submitter || form.querySelector('button[type="submit"], button:not([type])');
+  if (!save) return;
+  save.disabled = true; save.textContent = t('dashboard.saving');
   try {
     await api(path, {method: editingStock ? 'PATCH' : 'POST', body: JSON.stringify(payload)});
-    document.getElementById('stock-modal').classList.add('hidden');
     await loadDashboard();
+    closeStockModal();
   } catch (error) {document.getElementById('stock-error').textContent = error.message;}
   finally {save.disabled = false; save.textContent = t('dashboard.save');}
 });
