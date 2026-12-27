@@ -2747,7 +2747,7 @@ input:disabled, select:disabled, textarea:disabled { color: #52635e; background:
 .result-card:first-child { border-top: 1px solid var(--line); }
 .result-card > :nth-child(1), .result-card > :nth-child(3), .result-card > :nth-child(4) { grid-column: 1; }
 .result-card > .result-price { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
-.result-card > .call-button, .result-card > .reserve-button { grid-row: 5; justify-self: start; margin-top: 12px; }
+.result-card > .call-button, .result-card > .reserve-button { grid-row: 4; justify-self: start; margin-top: 12px; }
 .result-card > .reserve-button { justify-self: end; }
 .result-pharmacy { font-size: 16px; line-height: 1.35; }
 .result-price { font-size: 21px; font-weight: 750; letter-spacing: -0.035em; }
