@@ -11,6 +11,7 @@ from django.core.management import call_command
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
+from .management.commands.seed_demo import MEDICINES
 from .models import Medicine, OpeningHours, Pharmacy, Reservation, Stock, StockHistory
 
 
@@ -166,7 +167,7 @@ class PillPointApiTests(APITestCase):
         self.assertTrue(open_now.data[0]["pharmacy_open_now"])
         self.assertEqual(open_now.data[0]["pharmacy_hours_today"], "00:00–23:59")
 
-    def test_seed_demo_is_repeatable_and_creates_fictional_bahir_dar_records(self):
+    def test_seed_demo_is_repeatable_and_creates_fictional_data_across_five_cities(self):
         demo_passwords = {
             "PILLPOINT_ADMIN_PASSWORD": "classroom-admin-test-only",
             "PILLPOINT_BLUE_NILE_PASSWORD": "classroom-blue-nile-test-only",
@@ -175,10 +176,40 @@ class PillPointApiTests(APITestCase):
         }
         with patch.dict("os.environ", demo_passwords):
             call_command("seed_demo", verbosity=0)
-            initial_count = Stock.objects.count()
+            seeded_names = [
+                "Blue Nile Community Pharmacy", "Lakeview Family Pharmacy", "Tana Wellness Pharmacy",
+                "Bole Corner Pharmacy", "Entoto Family Pharmacy", "Green Addis Pharmacy",
+                "Gondar Castle Pharmacy", "Simien Care Pharmacy", "Royal Enclosure Pharmacy",
+                "Hawassa Lake Pharmacy", "Sidama Wellness Pharmacy", "Rift Valley Family Pharmacy",
+                "Mekelle Cross Pharmacy", "Tigray Family Pharmacy", "Mekelle Central Pharmacy",
+            ]
+            seeded_medicine_names = {name for name, _, _ in MEDICINES}
+            initial_counts = (
+                Pharmacy.objects.filter(name__in=seeded_names).count(),
+                Medicine.objects.filter(name__in=seeded_medicine_names).count(),
+                Stock.objects.filter(pharmacy__name__in=seeded_names).count(),
+                OpeningHours.objects.filter(pharmacy__name__in=seeded_names).count(),
+            )
             call_command("seed_demo", verbosity=0)
-        self.assertEqual(Stock.objects.count(), initial_count)
-        self.assertEqual(Pharmacy.objects.filter(city="Bahir Dar").count(), 3)
+        self.assertEqual(initial_counts, (15, 30, 450, 105))
+        self.assertEqual(
+            (
+                Pharmacy.objects.filter(name__in=seeded_names).count(),
+                Medicine.objects.filter(name__in=seeded_medicine_names).count(),
+                Stock.objects.filter(pharmacy__name__in=seeded_names).count(),
+                OpeningHours.objects.filter(pharmacy__name__in=seeded_names).count(),
+            ),
+            initial_counts,
+        )
+        self.assertEqual(
+            set(Pharmacy.objects.filter(name__in=seeded_names).values_list("city", flat=True)),
+            {"Bahir Dar", "Addis Ababa", "Gondar", "Hawassa", "Mekelle"},
+        )
+        self.assertEqual(Pharmacy.objects.filter(city="Bahir Dar", name__in=seeded_names).count(), 3)
+        self.assertFalse(Pharmacy.objects.filter(name__in=seeded_names, latitude__isnull=True).exists())
+        self.assertGreater(Stock.objects.filter(pharmacy__name__in=seeded_names, quantity=0).count(), 0)
+        self.assertGreater(Stock.objects.filter(pharmacy__name__in=seeded_names).values("price").distinct().count(), 30)
+        self.assertEqual(OpeningHours.objects.filter(pharmacy__name__in=seeded_names, is_closed=True).count(), 5)
         self.assertEqual(Medicine.objects.filter(name="Paracetamol", strength="500 mg").count(), 1)
         demo_user = get_user_model().objects.get(username="demo_blue_nile")
         self.assertTrue(demo_user.check_password(demo_passwords["PILLPOINT_BLUE_NILE_PASSWORD"]))

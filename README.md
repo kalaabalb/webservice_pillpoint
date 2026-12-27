@@ -8,7 +8,7 @@ The project uses Django, Django REST Framework, SQLite, django-cors-headers, and
 
 Complete the environment setup for your operating system first (the management commands need a secret when debug mode is off). Then run `python manage.py seed_demo`. The command prompts privately for four passwords. You can instead set `PILLPOINT_ADMIN_PASSWORD`, `PILLPOINT_BLUE_NILE_PASSWORD`, `PILLPOINT_LAKEVIEW_PASSWORD`, and `PILLPOINT_TANA_PASSWORD` in the environment before running it. These passwords are not stored in the project files. The usernames are `demo_admin`, `demo_blue_nile`, `demo_lakeview`, and `demo_tana`.
 
-This command creates **fictional** pharmacies in Bahir Dar, generic medicine examples, and sample stock. The sample street addresses and phone numbers are fictional too. It is only for class demonstrations; do not treat the data as live pharmacy availability.
+This command creates **fictional** demo data for 15 pharmacies across Bahir Dar, Addis Ababa, Gondar, Hawassa and Mekelle, 30 generic medicine listings, and 450 sample stock rows. It includes approximate map coordinates and varied opening hours, prices and availability. The sample addresses and phone numbers are invented. Only the three Bahir Dar pharmacy records have dashboard accounts. This is for class demonstrations; do not treat the data as live pharmacy availability.
 
 Open `/admin/` for the admin site, or open `client/login.html` for the pharmacy portal. The pharmacy login can update only its own stock.
 
