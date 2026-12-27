@@ -36,7 +36,12 @@ async function api(path, options = {}) {
   }
   if (!response.ok) {
     if (response.status === 401) {sessionStorage.removeItem('pillpointToken'); window.location.replace('login.html');}
-    const message = data?.detail || (data && Object.values(data).flat().find(value => typeof value === 'string')) || `Request failed (${response.status})`;
+    const candidate = typeof data?.detail === 'string' ? data.detail.trim() : typeof data?.message === 'string' ? data.message.trim() : '';
+    let message = candidate || t('api.error');
+    try {
+      const parsed = JSON.parse(message);
+      if (parsed && typeof parsed === 'object') message = t('api.error');
+    } catch {}
     throw new Error(message);
   }
   return data;

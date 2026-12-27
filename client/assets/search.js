@@ -2,6 +2,9 @@ const API_BASE = window.PILLPOINT_API_BASE;
 const t = (key, values) => window.pillpointTranslate ? window.pillpointTranslate(key, values) : key;
 const motionBehavior = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 const searchForm = document.getElementById('search-form');
+const medicineBrowser = document.getElementById('medicine-browser');
+const medicineBrowserList = document.getElementById('medicine-browser-list');
+const medicineBrowserState = document.getElementById('medicine-browser-state');
 const resultsSection = document.getElementById('results-section');
 const resultsList = document.getElementById('results-list');
 const searchState = document.getElementById('search-state');
@@ -18,6 +21,11 @@ let reservationOpener = null;
 let pickupLookupOpener = null;
 let pickupLookupReservation = null;
 let openingScheduleByPharmacy = new Map();
+let locationPromise = null;
+let locationRequestToken = null;
+let finishLocationRequest = null;
+let demoMedicines = [];
+let medicineBrowserStateKey = 'medicine.browseLoading';
 
 async function api(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {headers: {'Content-Type': 'application/json'}, ...options});
@@ -25,10 +33,59 @@ async function api(path, options = {}) {
   try {data = await response.json();}
   catch {throw new Error(`The service returned an unreadable response (${response.status}).`);}
   if (!response.ok) {
-    const message = data.detail || Object.values(data).flat().find(value => typeof value === 'string') || `Request failed (${response.status})`;
+    const message = PillPointSearchState.readableApiError(data, t('api.error'));
     const error = new Error(message); error.status = response.status; throw error;
   }
   return data;
+}
+
+function renderMedicineBrowser() {
+  medicineBrowserList.replaceChildren();
+  if (medicineBrowserStateKey) {
+    medicineBrowserState.textContent = t(medicineBrowserStateKey);
+    medicineBrowserState.classList.remove('hidden');
+  } else {
+    medicineBrowserState.textContent = '';
+    medicineBrowserState.classList.add('hidden');
+  }
+  for (const medicine of demoMedicines) {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.className = 'medicine-browser-item';
+    button.type = 'button';
+    button.setAttribute('aria-label', t('medicine.searchFor', {medicine: medicine.name, strength: medicine.strength}));
+    const name = document.createElement('span');
+    name.textContent = medicine.name;
+    const strength = document.createElement('span');
+    strength.textContent = medicine.strength;
+    button.append(name, strength);
+    button.addEventListener('click', () => {
+      medicineInput.value = medicine.name;
+      closeSuggestions();
+      searchForm.requestSubmit();
+    });
+    item.append(button);
+    medicineBrowserList.append(item);
+  }
+}
+
+function runSearchAfterLocation() {
+  if (document.getElementById('sort-select').value === 'distance' || locationNoticeKey) runSearch();
+}
+
+async function loadMedicineBrowser() {
+  medicineBrowserStateKey = 'medicine.browseLoading';
+  medicineBrowserList.setAttribute('aria-busy', 'true');
+  renderMedicineBrowser();
+  try {
+    const rows = await api('/medicines/');
+    demoMedicines = PillPointSearchState.sortMedicines(rows);
+    medicineBrowserStateKey = demoMedicines.length ? '' : 'medicine.browseEmpty';
+  } catch {
+    medicineBrowserStateKey = 'medicine.browseError';
+  }
+  medicineBrowserList.setAttribute('aria-busy', 'false');
+  renderMedicineBrowser();
 }
 
 function relativeTime(value) {
@@ -155,22 +212,32 @@ function renderResults(rows) {
   updateMap(rows);
 }
 
-async function runSearch() {
+function updateSearchHistory(params, mode) {
+  if (mode === 'none') return;
+  const publicParams = new URLSearchParams(params);
+  publicParams.delete('latitude');
+  publicParams.delete('longitude');
+  const query = publicParams.toString();
+  const url = `${window.location.pathname}${query ? `?${query}` : ''}`;
+  if (mode === 'replace') history.replaceState({pillpointSearch: true}, '', url);
+  else history.pushState({pillpointSearch: true}, '', url);
+}
+
+async function runSearch(historyMode = 'push') {
   if (!lastSearch) return;
+  const sortSelect = document.getElementById('sort-select');
+  const requestedOrdering = sortSelect.value;
+  const ordering = PillPointSearchState.normalizeSort(requestedOrdering, userLocation);
+  if (ordering !== requestedOrdering) {
+    sortSelect.value = ordering;
+    locationNoticeKey = 'location.unavailable';
+    locationNotice = t(locationNoticeKey);
+  }
+  const params = PillPointSearchState.buildParams(lastSearch, ordering, userLocation);
+  updateSearchHistory(params, historyMode);
   const submitButton = searchForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   submitButton.textContent = t('search.searching');
-  const params = new URLSearchParams({medicine: lastSearch.medicine});
-  if (lastSearch.city) params.set('city', lastSearch.city);
-  if (lastSearch.min_price) params.set('min_price', lastSearch.min_price);
-  if (lastSearch.max_price) params.set('max_price', lastSearch.max_price);
-  if (lastSearch.open_now) params.set('open_now', 'true');
-  const ordering = document.getElementById('sort-select').value;
-  params.set('sort', ordering);
-  if (ordering === 'distance' && userLocation) {
-    params.set('latitude', userLocation.latitude);
-    params.set('longitude', userLocation.longitude);
-  }
   resultsSection.classList.remove('hidden');
   resultsSection.setAttribute('aria-busy', 'true');
   document.getElementById('map-panel').classList.add('hidden');
@@ -207,6 +274,11 @@ searchForm.addEventListener('submit', event => {
   closeSuggestions();
   const values = Object.fromEntries(new FormData(searchForm));
   lastSearch = {medicine: values.medicine.trim(), city: values.city.trim(), min_price: values.min_price, max_price: values.max_price, open_now: searchForm.elements.open_now.checked};
+  if (locationPromise) return;
+  if (document.getElementById('sort-select').value === 'distance' && !PillPointSearchState.hasCoordinates(userLocation)) {
+    requestLocation(false).then(runSearchAfterLocation);
+    return;
+  }
   runSearch();
 });
 const medicineInput = document.getElementById('medicine-query');
@@ -265,51 +337,92 @@ medicineInput.addEventListener('input', event => {
 });
 medicineInput.addEventListener('blur', () => setTimeout(closeSuggestions, 120));
 document.getElementById('sort-select').addEventListener('change', event => {
-  if (event.target.value === 'distance' && !userLocation) requestLocation(false);
-  else runSearch();
+  if (event.target.value === 'distance' && !PillPointSearchState.hasCoordinates(userLocation)) {
+    requestLocation(false).then(runSearchAfterLocation);
+    return;
+  }
+  if (event.target.value !== 'distance') {
+    finishLocationRequest?.(false, false);
+    locationNotice = '';
+    locationNoticeKey = '';
+  }
+  runSearch();
 });
 document.querySelectorAll('[data-query]').forEach(button => button.addEventListener('click', () => {
   document.getElementById('medicine-query').value = button.dataset.query;
   searchForm.requestSubmit();
 }));
 document.getElementById('near-me-button').addEventListener('click', () => {
-  requestLocation(true);
+  if (PillPointSearchState.hasCoordinates(userLocation)) {
+    searchForm.elements.city.value = '';
+    if (lastSearch) lastSearch.city = '';
+    document.getElementById('sort-select').value = 'distance';
+    runSearch();
+    return;
+  }
+  document.getElementById('sort-select').value = 'distance';
+  requestLocation(true).then(runSearchAfterLocation);
 });
 
 function requestLocation(clearCity) {
+  if (locationPromise) return locationPromise;
   if (!navigator.geolocation) {
-    locationUnavailable(t('location.unsupported'), 'location.unsupported');
-    return;
+    locationUnavailable();
+    return Promise.resolve(false);
   }
   const button = document.getElementById('near-me-button');
   button.disabled = true;
   button.textContent = t('location.finding');
-  navigator.geolocation.getCurrentPosition(position => {
-    userLocation = {latitude: position.coords.latitude, longitude: position.coords.longitude};
-    locationNotice = '';
-    locationNoticeKey = '';
-    document.getElementById('sort-select').value = 'distance';
-    if (clearCity) {
-      searchForm.elements.city.value = '';
-      if (lastSearch) lastSearch.city = '';
-    }
+  const pendingRequest = {};
+  locationRequestToken = pendingRequest;
+  let resolveLocation;
+  const requestPromise = new Promise(resolve => {resolveLocation = resolve;});
+  locationPromise = requestPromise;
+  const locationTimer = setTimeout(() => finish(false), 5500);
+  const finish = (succeeded, showNotice = true) => {
+    if (locationRequestToken !== pendingRequest) return;
+    clearTimeout(locationTimer);
+    locationRequestToken = null;
+    finishLocationRequest = null;
+    locationPromise = null;
     button.disabled = false;
     button.textContent = t('location.near');
-    runSearch();
-  }, () => {
-    locationUnavailable(t('location.denied'), 'location.denied');
-  }, {enableHighAccuracy: false, timeout: 9000, maximumAge: 300000});
+    if (succeeded) {
+      locationNotice = '';
+      locationNoticeKey = '';
+      if (clearCity) {
+        searchForm.elements.city.value = '';
+        if (lastSearch) lastSearch.city = '';
+      }
+    } else if (showNotice) {
+      locationUnavailable();
+    } else {
+      document.getElementById('sort-select').value = 'price';
+    }
+    resolveLocation(succeeded);
+  };
+  finishLocationRequest = finish;
+  try {
+    navigator.geolocation.getCurrentPosition(position => {
+      if (locationRequestToken !== pendingRequest) return;
+      const coordinates = {latitude: position.coords.latitude, longitude: position.coords.longitude};
+      if (!PillPointSearchState.hasCoordinates(coordinates)) {finish(false); return;}
+      userLocation = coordinates;
+      document.getElementById('sort-select').value = 'distance';
+      finish(true);
+    }, () => finish(false), {enableHighAccuracy: false, timeout: 6000, maximumAge: 300000});
+  } catch {finish(false);}
+  return requestPromise;
 }
 
-function locationUnavailable(message, key = '') {
-  locationNotice = message;
-  locationNoticeKey = key;
+function locationUnavailable() {
+  locationNoticeKey = 'location.unavailable';
+  locationNotice = t(locationNoticeKey);
   userLocation = null;
   document.getElementById('sort-select').value = 'price';
   const button = document.getElementById('near-me-button');
   button.disabled = false;
   button.textContent = t('location.near');
-  runSearch();
 }
 
 function nextOpeningText(pharmacyId) {
@@ -521,7 +634,7 @@ async function createReservation(event) {
     document.getElementById('pickup-expiry').textContent = t('reserve.expiry', {time: new Date(reservation.expires_at).toLocaleString()});
     document.getElementById('reservation-success').classList.remove('hidden');
     document.querySelector('#reservation-success h3').focus();
-    lastSearch && runSearch();
+    lastSearch && runSearch('replace');
   } catch (err) {
     error.textContent = err.status === 409 ? t('reserve.notEnough') : t('reserve.error', {error: err instanceof TypeError ? t('reserve.connectionError') : err.message});
   } finally {
@@ -560,5 +673,49 @@ document.addEventListener('keydown', event => {
 document.addEventListener('pillpoint-language-change', () => {
   if (locationNoticeKey) locationNotice = t(locationNoticeKey);
   if (pickupLookupReservation && !pickupLookupModal.classList.contains('hidden')) renderPickupLookupResult(pickupLookupReservation);
-  if (lastSearch) runSearch();
+  renderMedicineBrowser();
+  if (lastSearch && !locationPromise) runSearch('replace');
 });
+
+function showSearchHome() {
+  lastSearch = null;
+  userLocation = null;
+  locationNotice = '';
+  locationNoticeKey = '';
+  searchForm.reset();
+  document.getElementById('sort-select').value = 'price';
+  resultsSection.classList.add('hidden');
+  resultsSection.setAttribute('aria-busy', 'false');
+  document.getElementById('map-panel').classList.add('hidden');
+  searchState.textContent = '';
+  searchState.className = 'state-card hidden';
+  resultsList.replaceChildren();
+  medicineBrowser.classList.remove('hidden');
+  document.body.classList.remove('search-complete');
+}
+
+function restoreSearchFromUrl(historyMode = 'replace') {
+  const restored = PillPointSearchState.parseParams(window.location.search, userLocation);
+  if (!restored.search.medicine) {
+    showSearchHome();
+    return;
+  }
+  lastSearch = restored.search;
+  searchForm.elements.medicine.value = restored.search.medicine;
+  searchForm.elements.city.value = restored.search.city;
+  searchForm.elements.min_price.value = restored.search.min_price;
+  searchForm.elements.max_price.value = restored.search.max_price;
+  searchForm.elements.open_now.checked = restored.search.open_now;
+  document.getElementById('sort-select').value = restored.sort;
+  locationNoticeKey = restored.needsLocationFallback ? 'location.unavailable' : '';
+  locationNotice = locationNoticeKey ? t(locationNoticeKey) : '';
+  runSearch(historyMode);
+}
+
+window.addEventListener('popstate', () => {
+  finishLocationRequest?.(false, false);
+  restoreSearchFromUrl('none');
+});
+
+loadMedicineBrowser();
+if (window.location.search) restoreSearchFromUrl('replace');
