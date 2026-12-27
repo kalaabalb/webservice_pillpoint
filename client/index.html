@@ -5,23 +5,16 @@
   <meta name="theme-color" content="#0c5b52"><title>PillPoint — Find medicine near you</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/styles.css">
+  <link rel="stylesheet" href="assets/homepage.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 </head>
-<body>
+<body class="home-page">
   <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark">P+</span><span>PillPoint</span></a><nav><a class="nav-cta" href="login.html"><span data-i18n="portal">Pharmacy portal</span></a><button id="language-switch" class="language-switch" type="button">አማ</button></nav><span class="language-note hidden"></span></header>
   <div id="offline-banner" class="offline-banner hidden" role="status" data-i18n="network.offline">You are offline. Results may be unavailable until the connection returns.</div>
   <main>
     <section class="hero" id="search-hero">
       <div class="hero-copy"><h1 data-i18n="hero.title1">Find medicine</h1><p class="hero-intro muted" data-i18n="hero.intro">Compare nearby stock and prices, then reserve for pickup.</p>
         <form id="search-form" class="search-panel"><label id="medicine-query-label" for="medicine-query" data-i18n="search.prompt">What medicine do you need?</label><div class="search-fields"><div class="search-input"><span aria-hidden="true">⌕</span><input id="medicine-query" name="medicine" data-i18n-placeholder="search.medicine" placeholder="Try paracetamol, amoxicillin…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="medicine-suggestions" aria-expanded="false" required></div><div class="city-input"><span aria-hidden="true">⌖</span><input name="city" data-i18n-placeholder="search.city" data-i18n-aria="search.city" placeholder="City (optional)"></div><button class="button button-primary" type="submit"><span data-i18n="search.button">Search medicines</span> <span aria-hidden="true">→</span></button></div><div id="medicine-suggestions" class="suggestion-list hidden" role="listbox" aria-labelledby="medicine-query-label"></div><div class="search-filters"><label class="price-filter"><span data-i18n="search.price">Price range (ETB)</span><span><input name="min_price" type="number" min="0" step="0.01" data-i18n-placeholder="search.minimum" placeholder="Min" data-i18n-aria="search.minimum"><span>–</span><input name="max_price" type="number" min="0" step="0.01" data-i18n-placeholder="search.maximum" placeholder="Max" data-i18n-aria="search.maximum"></span></label><label class="open-filter"><input name="open_now" type="checkbox" value="true"><span data-i18n="search.open">Open now</span></label></div></form>
-      </div>
-    </section>
-    <section class="discovery-guide" aria-label="How PillPoint helps">
-      <div class="guide-intro"><span class="eyebrow" data-i18n="how">How it works</span><p data-i18n="trust.intro">Useful information before you make the trip.</p></div>
-      <div class="guide-points">
-        <article><span class="guide-index">01</span><div><h2 data-i18n="trust.title1">Current availability</h2><p data-i18n="trust.text1">See stock reported by pharmacies.</p></div></article>
-        <article><span class="guide-index">02</span><div><h2 data-i18n="trust.title2">Local pharmacies</h2><p data-i18n="trust.text2">Find medicine in your city.</p></div></article>
-        <article><span class="guide-index">03</span><div><h2 data-i18n="trust.title3">Clear prices</h2><p data-i18n="trust.text3">Compare listed prices.</p></div></article>
       </div>
     </section>
     <section id="results-section" class="results-section hidden" aria-busy="false"><div class="results-heading"><div><div class="eyebrow" data-i18n="search.eyebrowResults">YOUR SEARCH</div><h1 id="results-title">Available near you</h1><p id="results-summary" class="muted"></p></div><div class="result-controls"><label for="sort-select" data-i18n="search.sort">Sort by</label><select id="sort-select"><option value="price" data-i18n="result.lowest">Lowest price</option><option value="-price" data-i18n="result.highest">Highest price</option><option value="distance" data-i18n="result.closest">Closest to me</option></select><button id="near-me-button" class="button button-light" type="button" data-i18n="search.near">◎ Near me</button></div></div><div id="search-state" class="state-card hidden" aria-live="polite"></div><div id="results-list" class="results-grid"></div><div id="map-panel" class="map-panel hidden"><div class="map-heading"><div><h2 data-i18n="result.map">Pharmacies on the map</h2><p data-i18n="result.mapCredit">OpenStreetMap · Approximate locations</p></div><span class="map-key"><i></i> <span data-i18n="result.mapKey">Search results</span></span></div><div id="map" role="region" aria-label="Map of pharmacy search results"></div><div id="map-status" class="map-status hidden" aria-live="polite"></div></div></section>
