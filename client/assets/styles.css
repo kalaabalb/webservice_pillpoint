@@ -2762,6 +2762,7 @@ input:disabled, select:disabled, textarea:disabled { color: #52635e; background:
 
 .dashboard-main { width: min(calc(100% - 2 * var(--page-gutter)),var(--content-max)); display: grid; grid-template-columns: minmax(0,.92fr) minmax(0,1.55fr); gap: 26px 34px; align-items: start; padding-top: 38px; }
 .dashboard-heading, .summary-grid { grid-column: 1 / -1; }
+.dashboard-heading > div > .eyebrow { display: block !important; margin-bottom: 8px; }
 .dashboard-heading { margin-bottom: -4px; align-items: end; }
 .dashboard-heading h1 { font-size: clamp(27px,3vw,36px); letter-spacing: -0.04em; }
 .dashboard-heading .muted, .inventory-heading .muted { display: block !important; margin: 6px 0 0; max-width: 560px; font-size: 12px; line-height: 1.5; }
