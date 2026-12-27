@@ -16,11 +16,13 @@ PythonAnywhere's documented existing-Django-project flow uses a manual web app, 
 
 ## 2. Get the project and install packages
 
+The repository's current default branch is `feature/pillpoint-product-experience` (there is not currently a `main` branch). Clone that default branch so the deployment includes the current UI and application updates.
+
 Open a **Bash console** from the PythonAnywhere dashboard and run:
 
 ```bash
 cd ~
-git clone --branch design/pillpoint-ui https://github.com/kalaabalb/webservice_pillpoint.git pillpoint
+git clone --branch feature/pillpoint-product-experience https://github.com/kalaabalb/webservice_pillpoint.git pillpoint
 cd ~/pillpoint
 python3.11 -m venv ~/.virtualenvs/pillpoint
 source ~/.virtualenvs/pillpoint/bin/activate
