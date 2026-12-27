@@ -14,8 +14,16 @@
     <span class="language-note hidden"></span>
   </header>
   <div id="offline-banner" class="offline-banner hidden" role="status" data-i18n="network.offline">You are offline. Results may be unavailable until the connection returns.</div>
-  <main class="portal-layout">
+  <main class="portal-layout login-layout">
+    <aside class="login-context">
+      <div class="eyebrow" data-i18n="login.eyebrow">PILLPOINT PHARMACY PORTAL</div>
+      <h1 data-i18n="login.title1">Your pharmacy,</h1>
+      <h2 data-i18n="login.title2">in good hands.</h2>
+      <p data-i18n="login.intro">Keep your medicine availability up to date and help your community find what they need.</p>
+      <div class="login-context-note"><strong data-i18n="login.note.title">One simple workspace</strong><span data-i18n="login.note.text">Update stock and prices in a few clicks.</span></div>
+    </aside>
     <section class="auth-card">
+      <div class="eyebrow" data-i18n="login.help">Sign in to manage your pharmacy stock.</div>
       <h1 data-i18n="login.welcome">Sign in</h1>
       <form id="login-form" class="stack-form">
         <label><span data-i18n="login.username">Username</span><input name="username" autocomplete="username" required></label>
@@ -23,6 +31,7 @@
         <div id="login-error" class="form-message" role="alert"></div>
         <button class="button button-primary button-wide" type="submit" data-i18n="login.submit">Sign in</button>
       </form>
+      <p class="login-access" data-i18n="login.access">Need access? Ask a PillPoint administrator to set up your pharmacy account.</p>
     </section>
   </main>
   <script src="assets/config.js"></script>
