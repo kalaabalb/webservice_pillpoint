@@ -9,7 +9,7 @@
     document.querySelectorAll('[data-i18n]').forEach(node => { const value = text[lang][node.dataset.i18n]; if (value) node.textContent = value; });
     document.querySelectorAll('[data-i18n-placeholder]').forEach(node => { const value = text[lang][node.dataset.i18nPlaceholder]; if (value) node.placeholder = value; });
     document.querySelectorAll('[data-i18n-aria]').forEach(node => { const value = text[lang][node.dataset.i18nAria]; if (value) node.setAttribute('aria-label', value); });
-    document.querySelectorAll('.language-note').forEach(node => { node.textContent = lang === 'am' ? 'የአማርኛ ረቂቅ — እባክዎ ያርሙ' : ''; node.classList.toggle('hidden', lang !== 'am'); });
+    document.querySelectorAll('.language-note').forEach(node => { node.textContent = ''; node.classList.add('hidden'); });
     document.querySelectorAll('#language-switch').forEach(button => { button.textContent = lang === 'am' ? 'EN' : 'አማ'; button.setAttribute('aria-label', lang === 'am' ? 'EN — Switch to English' : 'አማ — ወደ አማርኛ ቀይር'); });
     document.dispatchEvent(new Event('pillpoint-language-change'));
   }
