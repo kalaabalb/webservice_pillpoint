@@ -51,8 +51,12 @@ test('medicine browser renders labeled native buttons that submit the search', (
 test('clearing the medicine query returns home and replaces the saved search URL', () => {
   const fs = require('node:fs');
   const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const source = fs.readFileSync(path.join(__dirname, '..', 'assets', 'search.js'), 'utf8');
+  assert.match(html, /id="medicine-query" name="medicine" type="search"/);
+  assert.match(html, /assets\/search\.js\?v=/);
   assert.match(source, /if \(!query\) \{[\s\S]*?showSearchHome\(\);[\s\S]*?history\.replaceState\(\{pillpointSearch: false\}, '', window\.location\.pathname\)/);
+  assert.match(source, /medicineInput\.addEventListener\('search', handleMedicineInput\)/);
   assert.match(source, /function showSearchHome\(\) \{[\s\S]*?lastSearch = null;[\s\S]*?resultsSection\.classList\.add\('hidden'\);[\s\S]*?medicineBrowser\.classList\.remove\('hidden'\)/);
 });
 

@@ -319,7 +319,7 @@ medicineInput.addEventListener('keydown', event => {
   else if (event.key === 'Enter' && activeSuggestion >= 0) {event.preventDefault(); selectSuggestion(options[activeSuggestion]);}
   else if (event.key === 'Escape' && !suggestionList.classList.contains('hidden')) {event.preventDefault(); closeSuggestions();}
 });
-medicineInput.addEventListener('input', event => {
+function handleMedicineInput(event) {
   clearTimeout(suggestionTimer);
   const query = event.currentTarget.value.trim();
   if (!query) {
@@ -351,7 +351,9 @@ medicineInput.addEventListener('input', event => {
       medicineInput.setAttribute('aria-expanded', 'true');
     } catch {closeSuggestions();}
   }, 220);
-});
+}
+medicineInput.addEventListener('input', handleMedicineInput);
+medicineInput.addEventListener('search', handleMedicineInput);
 medicineInput.addEventListener('blur', () => setTimeout(closeSuggestions, 120));
 document.getElementById('sort-select').addEventListener('change', event => {
   if (event.target.value === 'distance' && !PillPointSearchState.hasCoordinates(userLocation)) {
