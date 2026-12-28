@@ -48,6 +48,14 @@ test('medicine browser renders labeled native buttons that submit the search', (
   assert.match(source, /searchForm\.requestSubmit\(\)/);
 });
 
+test('clearing the medicine query returns home and replaces the saved search URL', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'assets', 'search.js'), 'utf8');
+  assert.match(source, /if \(!query\) \{[\s\S]*?showSearchHome\(\);[\s\S]*?history\.replaceState\(\{pillpointSearch: false\}, '', window\.location\.pathname\)/);
+  assert.match(source, /function showSearchHome\(\) \{[\s\S]*?lastSearch = null;[\s\S]*?resultsSection\.classList\.add\('hidden'\);[\s\S]*?medicineBrowser\.classList\.remove\('hidden'\)/);
+});
+
 test('API errors never pass JSON objects or field arrays through as user text', () => {
   const fallback = 'Please try again.';
   assert.equal(SearchState.readableApiError({location: ['Valid latitude and longitude are required.']}, fallback), fallback);

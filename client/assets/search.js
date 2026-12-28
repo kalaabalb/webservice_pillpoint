@@ -8,6 +8,7 @@ const medicineBrowserState = document.getElementById('medicine-browser-state');
 const resultsSection = document.getElementById('results-section');
 const resultsList = document.getElementById('results-list');
 const searchState = document.getElementById('search-state');
+let searchRequestId = 0;
 let lastSearch = null;
 let userLocation = null;
 let map = null;
@@ -225,6 +226,7 @@ function updateSearchHistory(params, mode) {
 
 async function runSearch(historyMode = 'push') {
   if (!lastSearch) return;
+  const requestId = ++searchRequestId;
   const sortSelect = document.getElementById('sort-select');
   const requestedOrdering = sortSelect.value;
   const ordering = PillPointSearchState.normalizeSort(requestedOrdering, userLocation);
@@ -253,18 +255,23 @@ async function runSearch(historyMode = 'push') {
       const pharmacies = await api('/pharmacies/');
       openingScheduleByPharmacy = new Map(pharmacies.map(pharmacy => [String(pharmacy.id), pharmacy.opening_hours || []]));
     } catch { openingScheduleByPharmacy = new Map(); }
+    if (requestId !== searchRequestId) return;
     renderResults(rows);
   }
   catch (error) {
+    if (requestId !== searchRequestId) return;
     resultsList.replaceChildren();
     searchState.textContent = t('search.error');
     searchState.className = 'state-card error';
   }
   finally {
-    resultsSection.setAttribute('aria-busy', 'false');
-    submitButton.disabled = false;
-    submitButton.textContent = t('search.button') + ' →';
+    if (requestId === searchRequestId) {
+      resultsSection.setAttribute('aria-busy', 'false');
+      submitButton.disabled = false;
+      submitButton.textContent = t('search.button') + ' →';
+    }
   }
+  if (requestId !== searchRequestId) return;
   document.body.classList.add('search-complete');
   resultsSection.scrollIntoView({behavior: motionBehavior(), block: 'start'});
 }
@@ -315,6 +322,16 @@ medicineInput.addEventListener('keydown', event => {
 medicineInput.addEventListener('input', event => {
   clearTimeout(suggestionTimer);
   const query = event.currentTarget.value.trim();
+  if (!query) {
+    suggestionList.replaceChildren();
+    if (lastSearch || !resultsSection.classList.contains('hidden')) {
+      showSearchHome();
+      history.replaceState({pillpointSearch: false}, '', window.location.pathname);
+    } else {
+      closeSuggestions();
+    }
+    return;
+  }
   if (query.length < 2) {closeSuggestions(); suggestionList.replaceChildren(); return;}
   suggestionTimer = setTimeout(async () => {
     try {
@@ -678,11 +695,17 @@ document.addEventListener('pillpoint-language-change', () => {
 });
 
 function showSearchHome() {
+  searchRequestId += 1;
+  finishLocationRequest?.(false, false);
+  closeSuggestions();
   lastSearch = null;
   userLocation = null;
   locationNotice = '';
   locationNoticeKey = '';
   searchForm.reset();
+  const submitButton = searchForm.querySelector('button[type="submit"]');
+  submitButton.disabled = false;
+  submitButton.textContent = `${t('search.button')} →`;
   document.getElementById('sort-select').value = 'price';
   resultsSection.classList.add('hidden');
   resultsSection.setAttribute('aria-busy', 'false');
@@ -690,6 +713,7 @@ function showSearchHome() {
   searchState.textContent = '';
   searchState.className = 'state-card hidden';
   resultsList.replaceChildren();
+  document.getElementById('results-summary').textContent = '';
   medicineBrowser.classList.remove('hidden');
   document.body.classList.remove('search-complete');
 }
